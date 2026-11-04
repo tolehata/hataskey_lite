@@ -15,11 +15,12 @@ describe('settings navigation IDs', () => {
 		const navigationIds = [...destinationsSource.matchAll(/destination\('([^']+)'/gu)].map(match => match[1]);
 		expect(navStart).toBeGreaterThan(-1);
 		expect(guardStart).toBeGreaterThan(navStart);
-		// 現在の destination は45件（マスコットとフォント選択の2件を撤去）。
-		expect(navigationIds).toHaveLength(45);
+		// 現在の destination は46件（マスコットとフォント選択の2件を撤去し、定期リノートの管理を追加）。
+		expect(navigationIds).toHaveLength(46);
 		expect(new Set(navigationIds).size).toBe(navigationIds.length);
 		expect(navigationIds).toContain('account-plugins');
 		expect(navigationIds).not.toContain('account-concrnt');
+		expect(navigationIds).toContain('timeline-auto-renote');
 
 		expect(() => assertUniqueNavigationIds([
 			{ items: [{ id: 'settings.unique' }] },
