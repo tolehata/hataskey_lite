@@ -25,6 +25,8 @@ export const paramDef = {
 			properties: {
 				favoriteFolderLimit: { type: 'integer', minimum: 0, maximum: 5 },
 				canCreateFavoriteSubfolders: { type: 'boolean' },
+				canAutoRenote: { type: 'boolean' },
+				autoRenoteMonthlyLimit: { type: 'integer', minimum: 0, maximum: 2147483647 },
 			},
 			additionalProperties: true,
 		},

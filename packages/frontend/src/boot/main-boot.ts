@@ -36,6 +36,7 @@ import { hideMutedReactionsLocal } from '@/utility/hatasaba-device-prefs.js';
 import { enqueueHataDialog } from '@/utility/hata-dialog-queue.js';
 import { HATA_WHATS_NEW } from '@/utility/hata-whats-new.js';
 import { acceptNotificationUnreadState } from '@/utility/notification-unread-state.js';
+import { startAutoRenoteActivityTracker } from '@/utility/auto-renote-activity.js';
 
 export async function mainBoot() {
 	cleanupStaleUiElements();
@@ -100,6 +101,8 @@ export async function mainBoot() {
 
 		return createApp(rootComponent);
 	});
+
+	if ($i) startAutoRenoteActivityTracker(() => misskeyApi('notes/auto-renote/activity'));
 
 	reactionPicker.init();
 	emojiPicker.init();

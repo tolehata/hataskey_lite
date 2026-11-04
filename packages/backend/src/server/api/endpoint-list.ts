@@ -501,3 +501,14 @@ export * as 'admin/vote-registration' from './endpoints/admin/vote-registration.
 export * as 'admin/reject-registration' from './endpoints/admin/reject-registration.js';
 export * as 'admin/resend-registration-rejection' from './endpoints/admin/resend-registration-rejection.js';
 export * as 'admin/cleanup-legacy-rejected-registrations' from './endpoints/admin/cleanup-legacy-rejected-registrations.js';
+
+// 旗鯖: 定期自動リノート
+export * as 'notes/auto-renote/activity' from './endpoints/notes/auto-renote/activity.js';
+export * as 'notes/auto-renote/list' from './endpoints/notes/auto-renote/list.js';
+export * as 'notes/auto-renote/create' from './endpoints/notes/auto-renote/create.js';
+export * as 'notes/auto-renote/update' from './endpoints/notes/auto-renote/update.js';
+export * as 'notes/auto-renote/pause' from './endpoints/notes/auto-renote/pause.js';
+export * as 'notes/auto-renote/resume' from './endpoints/notes/auto-renote/resume.js';
+export * as 'notes/auto-renote/cancel' from './endpoints/notes/auto-renote/cancel.js';
+export * as 'admin/auto-renote/list' from './endpoints/admin/auto-renote/list.js';
+export * as 'admin/auto-renote/cancel' from './endpoints/admin/auto-renote/cancel.js';

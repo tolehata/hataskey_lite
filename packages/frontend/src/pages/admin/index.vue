@@ -155,7 +155,12 @@ const menuDef = computed<SuperMenuDef[]>(() => [{
 		text: i18n.ts.avatarDecorations,
 		to: '/admin/avatar-decorations',
 		active: currentPage.value?.route.name === 'avatarDecorations',
-	}, {
+	}, ...(iAmAdmin ? [{
+		icon: 'ti ti-repeat',
+		text: i18n.ts._autoRenote.manage,
+		to: '/admin/auto-renote',
+		active: currentPage.value?.route.name === 'auto-renote',
+	}] : []), {
 		icon: 'ti ti-world',
 		text: i18n.ts.federation,
 		to: '/admin/federation',

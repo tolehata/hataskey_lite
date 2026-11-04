@@ -31,6 +31,7 @@ import { addDividersBetweenMenuSections } from '@/utility/add-dividers-between-m
 import { popup } from '@/os.js';
 import { openFavoriteFolderPicker, removeFavoriteNote } from '@/utility/favorite-folders.js';
 import { requestNoteActionConfirmation } from '@/utility/note-action-confirmation.js';
+import { canAutoRenoteNote, editAutoRenote } from '@/utility/auto-renote.js';
 
 export async function getNoteClipMenu(props: {
 	note: Misskey.entities.Note;
@@ -524,6 +525,18 @@ export function getNoteMenu(props: {
 					icon: 'ti ti-icons',
 					text: i18n.ts.reactionsList,
 					action: showReactions,
+				});
+
+				noteChildMenu.push({ type: 'divider' }, {
+					icon: 'ti ti-repeat',
+					text: i18n.ts._autoRenote.set,
+					disabled: !canAutoRenoteNote(appearNote),
+					action: () => { void editAutoRenote({ note: appearNote }); },
+				}, {
+					type: 'link',
+					icon: 'ti ti-list',
+					text: i18n.ts._autoRenote.manage,
+					to: '/my/auto-renote',
 				});
 
 				if (link) {

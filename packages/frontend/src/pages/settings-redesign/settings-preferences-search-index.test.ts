@@ -76,6 +76,19 @@ function legacyMarkers(): SearchIndexItem[] {
 }
 
 describe('redesigned preferences search index', () => {
+	test('自動リノートの管理は設定検索から直接開ける', () => {
+		const destinations = settingsDestinationCatalogItemsV2();
+		const catalog = buildSettingsCatalogV2([], mergeRedesignedPreferenceSearchItems([]), undefined, destinations);
+		const target = 'settings.destination.timeline-auto-renote';
+		expect(searchSettingsV2(catalog, '自動リノート').results.find(result => result.stableId === target)).toMatchObject({
+			route: '/my/auto-renote', label: '自動リノートの管理',
+		});
+		expect(catalog.byStableId.get(target)).toMatchObject({ searchable: true, source: 'destination' });
+		for (const destination of destinations.filter(item => item.stableId !== target)) {
+			expect(catalog.byStableId.get(destination.stableId)?.searchable, destination.stableId).toBe(false);
+		}
+	});
+
 	test('aliases every shared custom-page border control to one new row and preserves unrelated custom controls', () => {
 		const keys = ['postFormVisibilityBorder.enabled', 'postFormVisibilityBorder.width', 'postFormVisibilityBorder.color.public', 'postFormVisibilityBorder.color.home', 'postFormVisibilityBorder.color.followers', 'postFormVisibilityBorder.color.specified'];
 		const custom = generatedLegacyControls().filter(item => keys.includes(item.preferenceKeys[0]!)).map(item => ({ ...item, stableId: `${item.stableId}-custom`, sourceFile: 'src/pages/settings/hata-custom.vue', route: '/settings/hata-custom', owner: 'hatasaba' as const, unmet: [{ kind: 'preference' as const, id: 'pfvbEnabled', behavior: 'explain' as const }] }));
@@ -284,9 +297,9 @@ describe('redesigned preferences search index', () => {
 
 	test('manifest destinationと明示source mapが、旧markerではない関連fallbackの正本になる', () => {
 		const destinations = settingsDestinationCatalogItemsV2();
-		// 現在の destination は45件（マスコットとフォント選択の2件を撤去）。
-		expect(destinations).toHaveLength(45);
-		expect(new Set(destinations.map(item => item.destinationId)).size).toBe(45);
+		// 現在の destination は46件（マスコットとフォント選択の2件を撤去し、自動リノートの管理導線を追加）。
+		expect(destinations).toHaveLength(46);
+		expect(new Set(destinations.map(item => item.destinationId)).size).toBe(46);
 		for (const destination of destinations) expect(destination.label.trim(), destination.destinationId).not.toBe('');
 		const mappedSources = [
 			['src/pages/settings/accounts.vue', 'account-switch', 'account-profiles', '/settings/accounts'],

@@ -75,6 +75,9 @@ const REPEATABLE_SYSTEM_JOB_DEF = [{
 	name: 'clean',
 	pattern: '0 0 * * *',
 }, {
+	name: 'checkAutoRenotes',
+	pattern: '* * * * *',
+}, {
 	name: 'checkExpiredMutings',
 	pattern: '*/5 * * * *',
 }, {
