@@ -640,7 +640,7 @@ describe('settings control search index V2', () => {
 		expect(storageTargets('reactionAcceptance').map(descriptor => descriptor.stableId)).toHaveLength(1);
 		expect(storageTargets('realtimeMode').map(descriptor => descriptor.stableId)).toHaveLength(1);
 		const audit = collectSettingsStorageKeyAuditV2(input);
-		expect(audit.counts).toEqual({ preference: 291, pizzax: 105, local: 80 });
+		expect(audit.counts).toEqual({ preference: 291, pizzax: 105, local: 81 });
 		// hataskey Lite withdrew UI S; its profile and device keys stay defined but are classified as deprecated.
 		for (const key of ['hataskeyUi3BottomNav', 'hataskeyUi3ComposerPosition', 'hataskeyUi3TimelineBackground', 'hataskeyUi3SideMenuBackground', 'hataskeyUi3RightPaneBackground', 'hataskeyUi3GlassDensity', 'hataskeyUi3RssEnabled', 'hataskeyUi3RssFeeds', 'hataskeyUi3RssAutoSwitch', 'hataskeyUi3RssReadSeconds', 'hataskeyUi3RssReadMode']) {
 			expect(audit.items.find(item => item.kind === 'preference' && item.key === key), key).toMatchObject({ disposition: 'deprecated', descriptorStableIds: [] });
@@ -659,7 +659,7 @@ describe('settings control search index V2', () => {
 			expect(old[0]?.storageRefs, key).toContainEqual({ kind: 'pref', key });
 			expect(audit.items.find(item => item.kind === 'preference' && item.key === key), key).toMatchObject({ disposition: 'catalog-control', descriptorStableIds: old.map(item => item.stableId) });
 		}
-		expect(audit.items).toHaveLength(476);
+		expect(audit.items).toHaveLength(477);
 		expect(audit.items.every(item => item.reason.length > 0)).toBe(true);
 		expect(audit.items.every(item => item.descriptorStableIds.length > 0
 			? item.disposition === 'catalog-control' || item.disposition === 'catalog-group'
@@ -671,7 +671,7 @@ describe('settings control search index V2', () => {
 			'preference:migration': 6, 'preference:deprecated': 59, 'preference:internal': 2,
 			'pizzax:catalog-control': 8, 'pizzax:catalog-group': 1, 'pizzax:runtime': 9,
 			'pizzax:migration': 3, 'pizzax:cache': 2, 'pizzax:deprecated': 78, 'pizzax:internal': 4,
-			'local:catalog-control': 10, 'local:runtime': 5, 'local:migration': 20,
+			'local:catalog-control': 10, 'local:runtime': 5, 'local:migration': 21,
 			'local:cache': 21, 'local:deprecated': 7, 'local:internal': 17,
 		});
 		expect(audit.items.filter(item => item.kind === 'pizzax' && item.disposition === 'catalog-control')
@@ -722,7 +722,7 @@ describe('settings control search index V2', () => {
 	test('実Vite入力でもstorage key XOR監査を実行し、runtime evidence変更を再生成対象にする', async () => {
 		const inventory = await collectRealSettingsInventory();
 		const audit = await collectSettingsStorageKeyAuditFromRepositoryV2(process.cwd(), inventory.files, inventory.descriptors);
-		expect(audit.counts).toEqual({ preference: 291, pizzax: 105, local: 80 });
+		expect(audit.counts).toEqual({ preference: 291, pizzax: 105, local: 81 });
 		for (const key of ['emojiAdditionNotice', 'hourlyTimeNotice']) {
 			expect(audit.items.find(item => item.kind === 'preference' && item.key === key)).toMatchObject({
 				disposition: 'catalog-control',
@@ -734,9 +734,28 @@ describe('settings control search index V2', () => {
 		expect(SETTINGS_STORAGE_KEY_AUDIT_EVIDENCE_FILES_V2).toContain('src/preferences/def.ts');
 		expect(SETTINGS_STORAGE_KEY_AUDIT_EVIDENCE_FILES_V2).toContain('src/utility/retired-portal-migration.ts');
 		expect(SETTINGS_STORAGE_KEY_AUDIT_EVIDENCE_FILES_V2).toContain('src/utility/hataskey-sound-migration.ts');
+		expect(SETTINGS_STORAGE_KEY_AUDIT_EVIDENCE_FILES_V2).toContain('src/utility/welcome-back-toast-migration.ts');
 		for (const file of ['settings-preferences-catalog.ts', 'settings-preferences-models.ts', 'settings-preferences-search-index.ts', 'SettingsPreferencesSurface.vue']) {
 			expect(SETTINGS_STORAGE_KEY_AUDIT_EVIDENCE_FILES_V2).toContain(`src/pages/settings-redesign/${file}`);
 		}
+	});
+
+	test('歓迎メッセージ移行の完了印を証拠付きで分類し、別キーや証拠欠落は拒否する', async () => {
+		const input = await collectStorageAuditInput();
+		const audit = collectSettingsStorageKeyAuditV2(input);
+		expect(audit.items.find(item => item.kind === 'local' && item.key === 'hata_welcome_back_toast_migrated:${string}')).toMatchObject({
+			disposition: 'migration', descriptorStableIds: [],
+			reason: expect.stringContaining('[src/utility/welcome-back-toast-migration.ts]'),
+		});
+		expect(() => collectSettingsStorageKeyAuditV2({
+			...input,
+			localStorageDefinition: input.localStorageDefinition.replace('hata_welcome_back_toast_migrated:${string}', 'hata_welcome_back_toast_unreviewed:${string}'),
+		})).toThrow('unclassified local key: hata_welcome_back_toast_unreviewed:${string}');
+		expect(() => collectSettingsStorageKeyAuditV2({
+			...input,
+			runtimeSources: input.runtimeSources.map(source => source.file !== 'src/utility/welcome-back-toast-migration.ts'
+				? source : { ...source, code: source.code.replace('hata_welcome_back_toast_migrated:', 'redacted_welcome_marker:') }),
+		})).toThrow('explicit local key has invalid evidence: hata_welcome_back_toast_migrated:${string}');
 	});
 
 	test('新設定の実catalog・保存model・検索・描画が欠けた場合は公開controlとして監査を通さない', async () => {
