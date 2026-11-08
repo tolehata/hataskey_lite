@@ -4,11 +4,15 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<div ref="timelineCollapseRoot" :class="[$style.root, { [$style.desktopLayout]: isDesktop }]" :style="{ '--simple-announcements-height': `${announcementsHeight}px` }" :data-hata-foldable="isFoldableWide ? 'true' : undefined">
+<div ref="timelineCollapseRoot" :class="[$style.root, { [$style.desktopLayout]: isDesktop }]" :style="{ '--simple-announcements-height': `${announcementsHeight}px` }" :data-hata-foldable="isFoldableWide ? 'true' : undefined" :data-shared-glass="desktopGlassBg ? 'true' : undefined">
+	<!-- PCの通常TLでは左右も同じ背景画像を共有し、列の境界で切り抜き位置を変えない。 -->
+	<div v-if="desktopGlassBg && $i?.bannerUrl" :class="$style.desktopBanner" aria-hidden="true">
+		<img :src="$i.bannerUrl" :class="$style.timelineBannerImg" alt=""/>
+	</div>
 	<!-- PC/タブレット: オリジナル左サイドバー (上部メニューモード時は隠す) -->
 	<nav v-if="isDesktop && !topNavActive" :class="[$style.sidebar, { [$style.sidebarSolid]: !glassEffect, [$style.sidebarWide]: !sidebarFolded && studioProfile.expanded.width === 'wide', [$style.sidebarDeckFolded]: deckActive || sidebarCollapsed }]">
 		<!-- バナーすりガラス背景 -->
-		<div v-if="glassEffect" :class="$style.sidebarBanner">
+		<div v-if="glassEffect && !desktopGlassBg" :class="$style.sidebarBanner">
 			<img v-if="$i?.bannerUrl" :src="$i.bannerUrl" :class="$style.sidebarBannerImg"/>
 		</div>
 		<div :class="$style.sidebarInner">
@@ -157,7 +161,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 	<div :class="$style.mainColumn">
 		<!-- 同じ背景画像で、ノート列と外側のチャーム領域を覆う。スクロール領域の外に置く。 -->
-		<div v-if="timelineGlassBg && $i?.bannerUrl" :class="$style.timelineBanner">
+		<div v-if="timelineGlassBg && !desktopGlassBg && $i?.bannerUrl" :class="$style.timelineBanner">
 			<img :src="$i.bannerUrl" :class="$style.timelineBannerImg"/>
 		</div>
 		<div :class="$style.mainColumnInner">
@@ -439,7 +443,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<!-- 旗鯖fork: 折りたたみ端末の広い面でも、このバーだけPCと同じ構成・同じ表示で常時出す。
 	     ⚠️isDesktop は広げない(下部ナビ等までPC化して「モバイル表示のまま」が崩れるため)。 -->
 	<div v-if="(isDesktop || isFoldableWide) && !deckActive" :inert="navbarSearchOpen" data-hata-collapse-part :class="[$style.desktopWidgets, { [$style.desktopWidgetsSolid]: !glassEffect }]" :data-collapsed="rightWidgetsCollapsed" :data-motion="prefer.r.animation.value" :data-widget-border="showWidgetBorder ? 'on' : 'off'">
-		<div v-if="glassEffect" :class="$style.desktopWidgetsBanner">
+		<div v-if="glassEffect && !desktopGlassBg" :class="$style.desktopWidgetsBanner">
 			<img v-if="$i?.bannerUrl" :src="$i.bannerUrl" :class="$style.desktopWidgetsBannerImg"/>
 		</div>
 		<div :class="$style.desktopWidgetsInner">
@@ -960,6 +964,8 @@ const showWidgetBorder = computed(() => prefer.r['simpleUi.widgetBorder'].value)
 
 // ===== prefer連動: すりガラス効果 =====
 const glassEffect = computed(() => prefer.r['simpleUi.glassEffect'].value);
+// 通常TLとサイドバーの背景設定を両方尊重し、モバイルやデッキは従来の背景を使う。
+const desktopGlassBg = computed(() => isDesktop.value && glassEffect.value && timelineGlassBg.value);
 // 旗鯖fork: Hataskey UI のページヘッダー(タイトル+戻るボタン)の表示制御。
 // デフォルト false: ページ自身の MkPageHeader と二重表示になるため非表示。
 // アクセシビリティ設定からON切替可能。
@@ -2415,6 +2421,17 @@ onUnmounted(() => {
     flex-direction:row;
 }
 
+// 画像だけをルートの背面へ敷く。本文やウィジェットへぼかし・マスクを掛けない。
+.root[data-shared-glass] {
+    position:relative;
+    isolation:isolate;
+}
+.root[data-shared-glass] .sidebar,
+.root[data-shared-glass] .desktopWidgets {
+    background:transparent;
+    border-color:transparent;
+}
+
 // ===== オリジナルサイドバー =====
 .sidebar {
     width:220px;
@@ -3215,7 +3232,7 @@ onUnmounted(() => {
 }
 /* 背景はmainColumn全体に敷き、チャーム領域まで途切れず覆う。
    後続のmainColumnInnerより奥で、スクロールには追従させない。 */
-.timelineBanner {
+.timelineBanner, .desktopBanner {
     position:absolute;
     inset:0;
     z-index:0;
@@ -3226,6 +3243,10 @@ onUnmounted(() => {
         inset:0;
         background:color-mix(in srgb, var(--MI_THEME-bg) 78%, transparent);
     }
+}
+.desktopBanner {
+    z-index:-1;
+    pointer-events:none;
 }
 .timelineBannerImg {
     width:100%;
