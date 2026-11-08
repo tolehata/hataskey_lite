@@ -4108,6 +4108,8 @@ _hata:
     jumpFailed: "タイムラインへ移動できませんでした"
     density: "{time}・{count}件"
     note: "ノート"
+    flow: "話題の流れ"
+    noMoments: "まとまった盛り上がりはありません"
   _seasonalTree:
     title: "季節の木"
     description: "季節と時刻に寄り添う、小さな景色"

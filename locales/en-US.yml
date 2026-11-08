@@ -3949,6 +3949,8 @@ _hata:
     jumpFailed: "Could not open this time in the timeline"
     density: "{time} · {count} notes"
     note: "Note"
+    flow: "Conversation flow"
+    noMoments: "No active conversations found"
   _seasonalTree:
     title: "Seasonal Tree"
     description: "A little scene that follows the season and time of day"

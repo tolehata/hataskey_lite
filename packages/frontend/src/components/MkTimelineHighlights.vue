@@ -13,7 +13,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</div>
 		<div :class="$style.zoomControls">
 			<button class="_button" :class="$style.iconButton" :disabled="changingDay || refreshing || (selectedBand == null && overviewZoom === 2)" :aria-label="copy.zoomOut" :title="copy.zoomOut" @click="zoomOut"><i class="ti ti-minus" aria-hidden="true"></i></button>
-			<button class="_button" :class="$style.iconButton" :disabled="changingDay || refreshing || focusedNote != null || (selectedBand != null && selectedNotes.length === 0)" :aria-label="copy.zoomIn" :title="copy.zoomIn" @click="zoomIn"><i class="ti ti-plus" aria-hidden="true"></i></button>
+			<button class="_button" :class="$style.iconButton" :disabled="changingDay || refreshing || focusedNote != null || (selectedBand != null ? selectedNotes.length === 0 : overviewZoom === 0 && moments.length === 0)" :aria-label="copy.zoomIn" :title="copy.zoomIn" @click="zoomIn"><i class="ti ti-plus" aria-hidden="true"></i></button>
 		</div>
 	</div>
 	<div v-if="sceneLoading" :class="$style.sceneLoading" :style="{ top: `${loadingTop}px` }" role="status" :aria-label="i18n.ts.loading" data-highlight-loading><MkLoading :colored="false"/></div>
@@ -28,13 +28,25 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span>{{ stalled ? copy.cursorStalled : copy.loadFailed }}</span>
 				<button class="_button" :class="$style.textButton" @click="stalled ? resetLoader() : loadMore()">{{ stalled ? copy.retry : i18n.ts.retry }}</button>
 			</div>
-			<div v-if="notes.length > 0 || complete || (refreshing && refreshHadWorkspace)" :class="$style.workspace" :data-detail="selectedBand != null">
+			<div v-if="complete && moments.length === 0 && selectedBand == null && !sceneLoading" :class="$style.emptyHighlights">{{ copy.noMoments }}</div>
+			<div v-if="notes.length > 0 || complete || (refreshing && refreshHadWorkspace)" ref="workspaceEl" :class="$style.workspace" :data-detail="selectedBand != null" :style="{ '--highlight-viewport-height': `${viewportHeight}px`, '--highlight-rail-top': `${railTop}px` }">
 				<nav :class="$style.rail" :style="{ height: `${railHeight}px` }" :aria-label="copy.overview">
 					<MkTimelineHighlightSpine :class="$style.spine" :points="spinePoints" :height="railHeight" :motion="motion"/>
+					<div v-if="readingPosition" :class="$style.readingMarker" :style="{ transform: `translateY(${readingPosition.y}px)` }" data-highlight-reading-marker>
+						<time :class="$style.readingClock" :datetime="readingPosition.iso" :aria-label="readingPosition.label">
+							<span v-if="motion" aria-hidden="true">
+								<Transition mode="out-in" :enterActiveClass="$style.clockEnter" :leaveActiveClass="$style.clockLeave">
+									<span :key="readingPosition.label">{{ readingPosition.label }}</span>
+								</Transition>
+							</span>
+							<span v-else aria-hidden="true">{{ readingPosition.label }}</span>
+						</time>
+					</div>
 					<button
 						v-for="(band, index) in bands" :key="band.start" class="_button" :class="$style.timeButton"
 						:style="{ top: `${layouts[index]?.top ?? index * 52}px`, height: `${layouts[index]?.height ?? 52}px` }"
 						:data-selected="selectedBand === index" :aria-current="selectedBand === index ? 'time' : undefined"
+						:data-marker-near="readingPosition && Math.abs(readingPosition.y - ((layouts[index]?.top ?? index * 52) + 24)) < 15 ? true : undefined"
 						:aria-label="`${copyx.density({ time: band.label, count: band.notes.length })}${band.partial ? `・${copy.partial}` : ''}`"
 						:title="`${band.label} · ${countLabel(band)}`" @click="openBand(index)"
 					><span>{{ band.hour }}</span><span v-if="band.partial" :class="$style.unknown" aria-hidden="true">···</span></button>
@@ -49,17 +61,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 							</button>
 							<header v-if="selectedBand === index" :class="$style.detailHeader">
 								<button class="_button" :class="$style.iconButton" :aria-label="focusedNote == null ? copy.overview : i18n.ts.goBack" @click="zoomOut"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
-								<strong>{{ focusedNote != null ? copy.note : band.label }}</strong><span>{{ countLabel(band) }}</span>
+								<strong>{{ focusedNote != null ? (band.featuredIds.has(focusedNote) ? copy.flow : copy.note) : band.label }}</strong><span>{{ countLabel(band) }}</span>
 							</header>
-							<div :class="$style.preview" :inert="selectedBand == null && overviewZoom !== 0" :aria-hidden="selectedBand == null && overviewZoom !== 0">
+							<div :class="$style.preview" :data-featured="band.featured != null" :inert="selectedBand == null && (overviewZoom !== 0 || !band.featured)" :aria-hidden="selectedBand == null && (overviewZoom !== 0 || !band.featured)">
 								<div :class="$style.previewInner">
+									<button v-if="band.featured && selectedBand == null" class="_button" :class="$style.flowHeader" :aria-label="copy.flow" :data-highlight-moment="band.featured.id" @click="openFlow(index)"><span>{{ formatTime(new Date(band.featured.start).toISOString()) }}–{{ formatTime(new Date(band.featured.end).toISOString()) }}</span><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 									<!-- Keep each native note instance across zoom levels: actions live in MkNote's capture state. -->
-									<div v-for="(note, noteIndex) in band.notes.slice(0, bandLimits[index])" v-show="selectedBand == null ? noteIndex === 0 : focusedNote == null || focusedNote === note.id" :key="note.id" :class="$style.detailNote" :data-note-removal-id="note.id">
+									<div v-for="note in renderedNotes[index]" v-show="isNoteVisible(note.id, index)" :key="note.id" :class="$style.detailNote" :data-note-removal-id="note.id" :data-flow-member="band.featuredIds.has(note.id)" :data-highlight-note-time="note.createdAt" @focusin="readingTime = Date.parse(note.createdAt)">
 										<slot name="note" :note="note">
 											<div :class="$style.noteHost" data-bubble="on" :data-glass-bg="glassBg ? 'on' : undefined"><MkNote :note="note" :withHardMute="true"/></div>
 										</slot>
 										<div :class="$style.noteLinks">
-											<time v-if="selectedBand != null" :datetime="note.createdAt">{{ formatTime(note.createdAt) }}</time>
+											<time :datetime="note.createdAt">{{ formatTime(note.createdAt) }}</time>
 											<button class="_button" :class="$style.textButton" @click="emit('navigate', note)"><i class="ti ti-history" aria-hidden="true"></i>{{ copy.toTimeline }}</button>
 										</div>
 									</div>
@@ -86,6 +99,7 @@ import MkTimelineHighlightSpine from '@/components/MkTimelineHighlightSpine.vue'
 import { buildHighlightBins, createTimelineHighlightsLoader, filterHighlightNotes, getHighlightDayBounds } from '@/utility/timeline-highlights.js';
 import type { HighlightSnapshot, HighlightSource } from '@/utility/timeline-highlights.js';
 import { createTimelineHighlightDayMotion } from '@/utility/timeline-highlight-day-motion.js';
+import { buildHighlightMoments } from '@/utility/timeline-highlight-moments.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
 import { $i } from '@/i.js';
@@ -112,6 +126,9 @@ const copy = i18n.ts._hata._highlights;
 const copyx = i18n.tsx._hata._highlights;
 const rootEl = shallowRef<HTMLElement | null>(null);
 const bodyEl = shallowRef<HTMLElement | null>(null);
+const workspaceEl = shallowRef<HTMLElement | null>(null);
+const viewportHeight = ref(336);
+const railTop = ref(12);
 const dayStageEl = shallowRef<HTMLElement | null>(null);
 const daySceneEl = shallowRef<HTMLElement | null>(null);
 const changingDay = ref(false);
@@ -132,6 +149,9 @@ const focusedNote = ref<string | null>(null);
 const bandLimits = ref([1, 1, 1, 1, 1, 1]);
 const layouts = shallowRef<Array<{ top: number; height: number }>>([]);
 const railHeight = ref(312);
+const readingTime = ref<number | null>(null);
+let readingRows: HTMLElement[] = [];
+let readingFrame = 0;
 const reducedMotion = ref(true);
 const motion = computed(() => prefer.r.animation.value && !reducedMotion.value && props.active);
 const day = ref(dateValue(new Date()));
@@ -174,6 +194,7 @@ const visibleNotes = computed(() => {
 	}).filter(note => !deletedIds.has(note.id) && !(Misskey.note.isPureRenote(note) && deletedIds.has(note.renoteId!)));
 });
 const bins = computed(() => buildHighlightBins(visibleNotes.value, displayedBounds.value));
+const moments = computed(() => buildHighlightMoments(visibleNotes.value));
 const loadedSince = computed(() => complete.value ? displayedBounds.value.start : notes.value.reduce((earliest, note) => Math.min(earliest, Date.parse(note.createdAt)), displayedBounds.value.end));
 const bands = computed(() => Array.from({ length: 6 }, (_, index) => {
 	const start = new Date(displayedBounds.value.start);
@@ -181,20 +202,46 @@ const bands = computed(() => Array.from({ length: 6 }, (_, index) => {
 	const end = new Date(displayedBounds.value.start);
 	end.setHours((index + 1) * 4);
 	const bandNotes = visibleNotes.value.filter(note => Date.parse(note.createdAt) >= start.getTime() && Date.parse(note.createdAt) < end.getTime());
+	const featured = moments.value.filter(moment => moment.start >= start.getTime() && moment.start < end.getTime()).sort((a, b) => b.score - a.score || a.start - b.start)[0] ?? null;
 	return {
 		start: start.getTime(), end: end.getTime(), notes: bandNotes,
+		featured, featuredIds: new Set(featured?.notes.map(note => note.id)),
+		previewIds: new Set(featured?.notes.slice(0, 3).map(note => note.id)),
 		hour: `${String(index * 4).padStart(2, '0')}:00`,
 		label: `${String(index * 4).padStart(2, '0')}:00–${String((index + 1) * 4).padStart(2, '0')}:00`,
 		partial: !complete.value && start.getTime() < loadedSince.value,
 	};
 }));
-const spinePoints = computed(() => bins.value.map(bin => {
-	const bandIndex = Math.min(5, Math.floor(new Date(bin.start).getHours() / 4));
+
+function timeOnSpine(timestamp: number) {
+	const bandIndex = Math.floor(new Date(timestamp).getHours() / 4);
 	const band = bands.value[bandIndex];
 	const layout = layouts.value[bandIndex] ?? { top: bandIndex * 52, height: 52 };
-	return { y: layout.top + ((bin.start + bin.end) / 2 - band.start) / (band.end - band.start) * layout.height, density: bin.density };
-}));
+	return layout.top + (timestamp - band.start) / (band.end - band.start) * layout.height;
+}
+
+const spinePoints = computed(() => bins.value.map(bin => ({ y: timeOnSpine((bin.start + bin.end) / 2), density: bin.density })));
+const readingClockFormat = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const readingPosition = computed(() => {
+	const time = readingTime.value;
+	if (!props.active || refreshing.value || time == null || !(time >= displayedBounds.value.start && time < displayedBounds.value.end)) return null;
+	return { y: timeOnSpine(time), label: readingClockFormat.format(time), iso: new Date(time).toISOString() };
+});
 const selectedNotes = computed(() => selectedBand.value == null ? [] : bands.value[selectedBand.value].notes);
+const renderedNotes = computed(() => bands.value.map((band, index) => [
+	...(band.featured?.notes ?? []),
+	...band.notes.slice(0, bandLimits.value[index]).filter(note => !band.featuredIds.has(note.id)),
+]));
+watch([renderedNotes, selectedBand], () => {
+	if (focusedNote.value != null && (selectedBand.value == null || !renderedNotes.value[selectedBand.value].some(note => note.id === focusedNote.value))) focusedNote.value = null;
+});
+
+function isNoteVisible(id: string, index: number): boolean {
+	const band = bands.value[index];
+	if (selectedBand.value == null) return band.previewIds.has(id);
+	if (focusedNote.value == null) return true;
+	return band.featuredIds.has(focusedNote.value) ? band.featuredIds.has(id) : focusedNote.value === id;
+}
 
 function dateValue(date: Date): string {
 	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -255,7 +302,7 @@ async function applySnapshot(snapshot: HighlightSnapshot, failed: boolean, ownGe
 	displayedDay.value = day.value;
 	notes.value = snapshot.notes;
 	displayedPagesLoaded = snapshot.pagesLoaded;
-	if (focusedNote.value != null && !selectedNotes.value.some(note => note.id === focusedNote.value)) focusedNote.value = null;
+	if (focusedNote.value != null && (selectedBand.value == null || !renderedNotes.value[selectedBand.value].some(note => note.id === focusedNote.value))) focusedNote.value = null;
 	complete.value = snapshot.complete;
 	stalled.value = snapshot.stopReason === 'cursor-stalled';
 	error.value = failed || stalled.value;
@@ -273,6 +320,7 @@ async function applySnapshot(snapshot: HighlightSnapshot, failed: boolean, ownGe
 }
 
 function resetSelection() {
+	readingTime.value = null;
 	selectedBand.value = null;
 	focusedNote.value = null;
 	bandLimits.value = [1, 1, 1, 1, 1, 1];
@@ -334,6 +382,11 @@ function openBand(index: number) {
 	scrollWorkspace();
 }
 
+function openFlow(index: number) {
+	openBand(index);
+	focusedNote.value = bands.value[index].featured?.notes[0]?.id ?? null;
+}
+
 function showOverview() {
 	const hadDetail = selectedBand.value != null;
 	selectedBand.value = null;
@@ -349,12 +402,13 @@ function zoomOut() {
 
 function zoomIn() {
 	if (selectedBand.value != null) {
-		focusedNote.value = selectedNotes.value[0]?.id ?? null;
+		focusedNote.value = bands.value[selectedBand.value].featured?.notes[0]?.id ?? selectedNotes.value[0]?.id ?? null;
 	} else if (overviewZoom.value > 0) {
 		overviewZoom.value--;
 	} else {
-		const index = bands.value.findLastIndex(band => band.notes.length > 0);
-		openBand(index < 0 ? 0 : index);
+		const strongest = [...moments.value].sort((a, b) => b.score - a.score || a.start - b.start)[0];
+		const index = strongest ? bands.value.findIndex(band => band.featured?.id === strongest.id) : -1;
+		if (index >= 0) openFlow(index);
 	}
 }
 
@@ -363,11 +417,67 @@ function measure() {
 	measureFrame = requestAnimationFrame(measureLayout);
 }
 
+function scheduleReadingPosition(event: Event) {
+	if (readingFrame) return;
+	const viewport = event.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+	readingFrame = requestAnimationFrame(() => {
+		readingFrame = 0;
+		updateReadingPosition(viewport);
+	});
+}
+
+function updateReadingPosition(viewport: HTMLElement | null) {
+	if (!props.active || !readingRows.length) {
+		readingTime.value = null;
+		return;
+	}
+	const top = viewport ? viewport.getBoundingClientRect().top + viewport.clientTop : 0;
+	const height = viewport?.clientHeight ?? window.innerHeight;
+	const bottom = top + height;
+	const visibleTop = top + railTop.value - 12;
+	const scroller = viewport ?? window.document.scrollingElement;
+	const atEnd = scroller && scroller.scrollHeight > height && scroller.scrollTop + height >= scroller.scrollHeight - 1;
+	const guide = atEnd ? bottom : visibleTop + (bottom - visibleTop) / 3;
+	// Rows are in reading order. Only inspect the two neighbours of the reading line on scroll.
+	let low = 0;
+	let high = readingRows.length;
+	while (low < high) {
+		const mid = Math.floor((low + high) / 2);
+		if (readingRows[mid].getBoundingClientRect().bottom <= guide) low = mid + 1;
+		else high = mid;
+	}
+	let nearest: HTMLElement | undefined;
+	let distance = Infinity;
+	for (const row of [readingRows[low], readingRows[low - 1]]) {
+		if (!row) continue;
+		const rect = row.getBoundingClientRect();
+		if (rect.bottom <= visibleTop || rect.top >= bottom || rect.bottom <= rect.top) continue;
+		const gap = Math.max(rect.top - guide, guide - rect.bottom, 0);
+		if (gap < distance) { nearest = row; distance = gap; }
+	}
+	const timestamp = nearest?.dataset.highlightNoteTime;
+	readingTime.value = timestamp ? Date.parse(timestamp) : null;
+}
+
 function measureLayout() {
 	if (!props.active || !bodyEl.value || bodyEl.value.offsetWidth === 0) return;
+	const viewport = getScrollContainer(rootEl.value);
+	const height = viewport?.clientHeight ?? window.innerHeight;
+	const requestedInset = typeof props.scrollInset === 'function' ? props.scrollInset() : props.scrollInset;
+	const inset = Number.isFinite(requestedInset) ? Math.max(0, requestedInset) : 0;
+	railTop.value = inset + 12;
+	const viewportTop = viewport ? viewport.getBoundingClientRect().top + viewport.clientTop : 0;
+	const workspaceTop = (workspaceEl.value?.getBoundingClientRect().top ?? viewportTop) - viewportTop + (viewport?.scrollTop ?? window.scrollY);
+	viewportHeight.value = Math.max(264, height - workspaceTop - 16);
+	const scope = selectedBand.value == null ? bodyEl.value : bodyEl.value.querySelector(`[data-highlight-band="${selectedBand.value}"]`);
+	readingRows = scope && (selectedBand.value != null || overviewZoom.value === 0)
+		? [...scope.querySelectorAll<HTMLElement>('[data-highlight-note-time]')].filter(row => row.style.display !== 'none')
+		: [];
+	updateReadingPosition(viewport);
 	if (selectedBand.value != null) {
-		layouts.value = bands.value.map((_, index) => ({ top: index * 56, height: 56 }));
-		railHeight.value = 336;
+		const available = Math.max(264, height - railTop.value - 16);
+		layouts.value = bands.value.map((_, index) => ({ top: index * available / 6, height: available / 6 }));
+		railHeight.value = available;
 		return;
 	}
 	const bodyTop = bodyEl.value.getBoundingClientRect().top;
@@ -455,7 +565,34 @@ watch([sceneLoading, () => props.scrollInset, () => props.scrollInsetTarget], ([
 		window.removeEventListener('resize', positionLoading);
 	});
 }, { immediate: true, flush: 'post' });
-watch([bodyEl, selectedBand, overviewZoom, notes], async () => {
+watch([() => props.active, () => props.scrollInsetTarget], ([active], _previous, onCleanup) => {
+	if (!active) return;
+	let disposed = false;
+	let observer: ResizeObserver | undefined;
+	let scrollTarget: HTMLElement | Window | undefined;
+	nextTick(() => {
+		if (disposed) return;
+		observer = new ResizeObserver(measure);
+		const viewport = getScrollContainer(rootEl.value);
+		scrollTarget = viewport ?? window;
+		scrollTarget.addEventListener('scroll', scheduleReadingPosition, { passive: true });
+		if (viewport) observer.observe(viewport);
+		if (rootEl.value) observer.observe(rootEl.value);
+		if (props.scrollInsetTarget) observer.observe(props.scrollInsetTarget);
+		window.addEventListener('resize', measure);
+		measure();
+	});
+	onCleanup(() => {
+		disposed = true;
+		observer?.disconnect();
+		scrollTarget?.removeEventListener('scroll', scheduleReadingPosition);
+		cancelAnimationFrame(readingFrame);
+		readingFrame = 0;
+		readingRows = [];
+		window.removeEventListener('resize', measure);
+	});
+}, { immediate: true, flush: 'post' });
+watch([bodyEl, selectedBand, focusedNote, overviewZoom, renderedNotes], async () => {
 	await nextTick();
 	resizeObserver?.disconnect();
 	if (bodyEl.value) resizeObserver?.observe(bodyEl.value);
@@ -517,15 +654,24 @@ onBeforeUnmount(() => {
 .partial { margin-inline-start: auto; }
 .refresh { padding: 4px; border-radius: 50%; }
 .workspace { position: relative; display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: start; }
-.rail { position: relative; }
-.workspace[data-detail=true] .rail { position: sticky; top: 12px; }
-.spine { position: absolute; left: 38px; top: 0; }
+.rail { position: relative; --highlight-spine-left: 38px; }
+.workspace[data-detail=true] .rail { position: sticky; top: var(--highlight-rail-top); }
+.spine { position: absolute; left: var(--highlight-spine-left); top: 0; }
+.readingMarker { position: absolute; inset: 0 0 auto; z-index: 1; pointer-events: none; color: var(--MI_THEME-accent); }
+.readingMarker::after { content: ''; position: absolute; left: calc(var(--highlight-spine-left) + 7px); top: -3px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; outline: 3px solid var(--MI_THEME-panel); }
+.readingClock { position: absolute; top: 0; left: 0; transform: translateY(-50%); font-size: 10px; line-height: 1.2; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.readingClock span { display: block; transform-origin: right center; }
+.clockEnter { animation: clockIn 160ms cubic-bezier(.2,.75,.15,1) both; }
+.clockLeave { animation: clockOut 100ms ease-in both; }
+@keyframes clockIn { from { opacity: 0; transform: scale(.78); } to { opacity: 1; transform: scale(1); } }
+@keyframes clockOut { from { opacity: 1; transform: scale(1); } to { opacity: 0; transform: scale(.78); } }
 .timeButton { position: absolute; left: 0; width: 58px; text-align: start; display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start; padding-top: 18px; font-variant-numeric: tabular-nums; font-size: 10px; color: var(--MI_THEME-fgTransparentWeak); border-radius: 8px; }
 .timeButton:hover, .timeButton[data-selected=true] { color: var(--MI_THEME-accent); }
-.timeButton[data-selected=true]::after { content: ''; position: absolute; left: 45px; top: 19px; width: 6px; height: 6px; border-radius: 50%; background: var(--MI_THEME-accent); outline: 3px solid var(--MI_THEME-panel); }
+.timeButton[data-marker-near] > span { opacity: 0; }
 .unknown { letter-spacing: 2px; opacity: .65; line-height: 1; }
 .body { min-width: 0; }
-.band { border-bottom: 1px solid var(--MI_THEME-divider); }
+.overview { display: flex; flex-direction: column; min-height: var(--highlight-viewport-height); }
+.band { flex: 1 0 auto; border-bottom: 1px solid var(--MI_THEME-divider); }
 .band:last-child { border-bottom: 0; }
 .bandHeader { width: 100%; display: flex; gap: 8px; align-items: center; padding: 14px 8px; box-sizing: border-box; min-height: 56px; text-align: start; border-radius: 12px; }
 .bandHeader:hover { background: var(--MI_THEME-accentedBg); }
@@ -534,6 +680,7 @@ onBeforeUnmount(() => {
 .bandHeader > i { font-size: 12px; opacity: .5; }
 .preview { display: grid; grid-template-rows: 1fr; opacity: 1; }
 .previewInner { min-height: 0; overflow: hidden; }
+.overview[data-detail=false] .preview[data-featured=false] { grid-template-rows: 0fr; opacity: 0; }
 .overview[data-detail=false][data-zoom='1'] .preview, .overview[data-detail=false][data-zoom='2'] .preview { grid-template-rows: 0fr; opacity: 0; }
 .overview[data-detail=false][data-zoom='1'] .bandHeader { min-height: 72px; }
 .overview[data-detail=false][data-zoom='2'] .bandHeader { min-height: 44px; padding-block: 8px; }
@@ -544,11 +691,15 @@ onBeforeUnmount(() => {
 .textButton:hover { background: var(--MI_THEME-accentedBg); }
 .detailHeader { gap: 8px; min-height: 56px; padding-right: 8px; strong { font-size: 13px; } > span { margin-left: auto; font-size: 11px; opacity: .65; } }
 .detailNote { padding-bottom: 8px; }
+.flowHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 8px 12px 12px; color: var(--MI_THEME-fgTransparentWeak); font-size: 11px; font-variant-numeric: tabular-nums; }
+.emptyHighlights { padding: 4px 3px 12px; color: var(--MI_THEME-fgTransparentWeak); font-size: 12px; }
 .emptyBand { padding: 20px 12px 32px; font-size: 12px; color: var(--MI_THEME-fgTransparentWeak); }
 .message { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; padding: 16px 8px; font-size: 12px; }
 .more { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 48px; margin-top: 12px; font-size: 13px; color: var(--MI_THEME-accent); border-radius: 12px; background: var(--highlight-surface); }
 .more:disabled { opacity: .6; }
 .root[data-motion=true] {
+	.readingMarker { transition: transform 320ms cubic-bezier(.2,.75,.15,1); }
+	.timeButton > span { transition: opacity 120ms ease; }
 	.preview { transition: grid-template-rows 480ms cubic-bezier(.2,.75,.15,1), opacity 240ms ease; }
 	.bandHeader { transition: min-height 480ms cubic-bezier(.2,.75,.15,1), padding 480ms cubic-bezier(.2,.75,.15,1), background 160ms ease; }
 	.overview[data-detail=true] .preview { animation: detailEnter 320ms cubic-bezier(.2,.75,.15,1); }
@@ -557,9 +708,9 @@ onBeforeUnmount(() => {
 @keyframes detailEnter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @container (max-width: 420px) {
 	.workspace { grid-template-columns: 46px minmax(0, 1fr); }
-	.spine { left: 29px; }
+	.rail { --highlight-spine-left: 29px; }
 	.timeButton { width: 46px; font-size: 9px; }
-	.timeButton[data-selected=true]::after { left: 36px; }
+	.readingClock { font-size: 9px; }
 	.bandHeader { gap: 5px; padding-inline: 4px; }
 	.bandTime { font-size: 11px; }
 	.bandCount { font-size: 10px; }

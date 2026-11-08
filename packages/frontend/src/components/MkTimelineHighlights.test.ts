@@ -23,7 +23,7 @@ vi.mock('@/preferences.js', () => ({ prefer: { r: {
 vi.mock('@/i18n.js', () => ({ i18n: {
 	ts: { loading: 'loading', close: 'close', noNotes: 'empty', retry: 'retry', goBack: 'back', loadMore: 'more', _hata: { _highlights: {
 		title: 'Highlights', date: 'date', previousDay: 'previous', nextDay: 'next', zoomOut: 'zoom out', zoomIn: 'zoom in', overview: 'overview',
-		glass: 'glass', partial: 'partial range', unloaded: 'unloaded', retry: 'reload', toTimeline: 'jump', loadMore: 'load more', loadFailed: 'failed', cursorStalled: 'stalled', note: 'note',
+		glass: 'glass', partial: 'partial range', unloaded: 'unloaded', retry: 'reload', toTimeline: 'jump', loadMore: 'load more', loadFailed: 'failed', cursorStalled: 'stalled', note: 'note', flow: 'conversation flow', noMoments: 'no active conversations',
 	} } },
 	tsx: { _hata: { _highlights: { count: ({ count }: { count: number }) => `${count} notes`, partialCount: ({ count }: { count: number }) => `${count} loaded`, density: ({ time, count }: { time: string; count: number }) => `${time}: ${count}` } } },
 } }));
@@ -107,11 +107,22 @@ function scrollViewport(container: HTMLElement) {
 
 describe('native timeline highlights', () => {
 	test.each([{ variant: 'default', inset: 80 }, { variant: 'uis', inset: 0 }] as const)('centers one loading indicator in the visible $variant viewport and follows scroll and resize', async ({ variant, inset: initialInset }) => {
-		const observed = new Map<Element, () => void>();
+		const observed = new Map<Element, Set<() => void>>();
 		vi.stubGlobal('ResizeObserver', class {
-			constructor(private readonly callback: () => void) {}
-			observe(target: Element) { observed.set(target, this.callback); }
-			disconnect() { for (const [target, callback] of observed) if (callback === this.callback) observed.delete(target); }
+			private readonly callback: () => void;
+
+			constructor(callback: () => void) { this.callback = () => callback(); }
+			observe(target: Element) {
+				const callbacks = observed.get(target) ?? new Set();
+				callbacks.add(this.callback);
+				observed.set(target, callbacks);
+			}
+			disconnect() {
+				for (const [target, callbacks] of observed) {
+					callbacks.delete(this.callback);
+					if (callbacks.size === 0) observed.delete(target);
+				}
+			}
 		});
 		let inset: number = initialInset;
 		const pending = deferred<entities.Note[]>();
@@ -140,12 +151,154 @@ describe('native timeline highlights', () => {
 		expect(rootTop + parseFloat(indicator.style.top)).toBe(102 + (400 + inset) / 2);
 		inset += 40;
 		expect(observed.has(navbar)).toBe(true);
-		observed.get(navbar)!(); await settle();
+		for (const callback of observed.get(navbar)!) callback();
+		await settle();
 		expect(rootTop + parseFloat(indicator.style.top)).toBe(102 + (400 + inset) / 2);
 		pending.resolve([]); await settle();
 		expect(container.querySelector('[data-highlight-loading]')).toBeNull();
 		expect(stage.getAttribute('aria-busy')).toBe('false');
-		expect(observed.has(navbar)).toBe(false);
+		expect(observed.get(navbar)?.size).toBe(1); // Layout observation remains active after loading finishes.
+	});
+
+	test.each(['default', 'uis'] as const)('shows a burst as a chronological flow in %s and keeps its native action state when expanded', async variant => {
+		const conversation = Array.from({ length: 4 }, (_, index) => {
+			const item = note(`flow-${index}`, 18, '流星群の観測をしています');
+			return { ...item, userId: `author-${index}`, createdAt: new Date(Date.parse(item.createdAt) + index * 120_000).toISOString() };
+		});
+		api.mockResolvedValueOnce([note('quiet-latest', 23, '一人で片付けました'), ...conversation.toReversed()]).mockResolvedValue([]);
+		const { container } = await mountHighlights(true, variant);
+		const visible = () => [...container.querySelectorAll<HTMLElement>('[data-flow-member="true"]')].filter(element => element.style.display !== 'none').map(element => element.dataset.noteRemovalId);
+		expect(visible()).toEqual(['flow-0', 'flow-1', 'flow-2']);
+		expect(container.querySelector<HTMLElement>('[data-note-removal-id="quiet-latest"]')!.style.display).toBe('none');
+		const selector = variant === 'uis' ? '[data-uis-note="flow-0"]' : '[data-real-note="flow-0"]';
+		const original = container.querySelector<HTMLElement>(selector)!;
+		if (variant === 'uis') original.click();
+		click(container, 'zoom in'); await settle();
+		expect(visible()).toEqual(['flow-0', 'flow-1', 'flow-2', 'flow-3']);
+		expect(container.querySelector('nav [aria-current="time"]')?.textContent).toBe('16:00');
+		expect(container.querySelector(selector)).toBe(original);
+		expect(container.textContent).toContain('conversation flow');
+		if (variant === 'uis') expect(original.textContent).toBe('1');
+		click(container, 'zoom out'); await settle();
+		click(container, 'zoom out'); await settle();
+		expect(visible()).toEqual(['flow-0', 'flow-1', 'flow-2']);
+		expect(container.querySelector(selector)).toBe(original);
+		click(container, 'zoom in'); await settle();
+		eventHandlers.get('noteDeleted')?.('flow-0'); await settle();
+		expect(visible()).toEqual(['flow-1', 'flow-2', 'flow-3']);
+	});
+
+	test('keeps a conversation across a four-hour boundary together and leaves sparse standalone notes out of previews', async () => {
+		const first = note('before-boundary', 3, '流星群が見えました');
+		first.createdAt = new Date(new Date(first.createdAt).setMinutes(58)).toISOString();
+		const second = { ...note('after-boundary', 4, '流星群を観測しています'), userId: 'second', createdAt: new Date(Date.parse(first.createdAt) + 3 * 60_000).toISOString(), replyId: first.id };
+		const third = { ...second, id: 'third', userId: 'third', replyId: second.id, createdAt: new Date(Date.parse(first.createdAt) + 5 * 60_000).toISOString() };
+		api.mockResolvedValueOnce([third, second, first]).mockResolvedValue([]);
+		const { container, props } = await mountHighlights();
+		const firstBand = container.querySelector('[data-highlight-band="0"]')!;
+		expect([...firstBand.querySelectorAll<HTMLElement>('[data-flow-member="true"]')].map(element => element.dataset.noteRemovalId)).toEqual([first.id, second.id, third.id]);
+		eventHandlers.get('noteDeleted')?.(second.id); await settle();
+		expect(container.querySelector('[data-highlight-moment]')).toBeNull();
+		expect(container.textContent).toContain('no active conversations');
+		api.mockResolvedValueOnce([{ ...note('lone-popular', 12, '別の話題です'), reactions: { '👍': 1000 } }]);
+		props.src = 'local'; await settle();
+		expect(container.querySelector('[data-highlight-moment]')).toBeNull();
+		expect(container.querySelector<HTMLButtonElement>('[aria-label="zoom in"]')!.disabled).toBe(true);
+		container.querySelectorAll<HTMLButtonElement>('nav button')[3].click(); await settle();
+		expect(container.querySelector<HTMLElement>('[data-note-removal-id="lone-popular"]')!.style.display).not.toBe('none');
+	});
+
+	test('sizes the overview and detailed rail from the available viewport instead of a fixed short rail', async () => {
+		api.mockResolvedValueOnce([note('one', 18)]).mockResolvedValue([]);
+		const { container } = await mountHighlights(true, 'default', 80);
+		scrollViewport(container);
+		container.scrollTop = 0;
+		let height = 900;
+		Object.defineProperty(container, 'clientHeight', { get: () => height });
+		const overview = container.querySelector<HTMLElement>('[data-zoom]')!;
+		const body = overview.parentElement!;
+		const workspace = body.parentElement!;
+		Object.defineProperty(body, 'offsetWidth', { value: 500 });
+		Object.defineProperty(body, 'offsetHeight', { get: () => height - 160 - 16 });
+		body.getBoundingClientRect = workspace.getBoundingClientRect = () => ({ top: 262 } as DOMRect);
+		for (const [index, row] of [...overview.querySelectorAll<HTMLElement>('[data-highlight-band]')].entries()) {
+			row.getBoundingClientRect = () => ({ top: 262 + index * (height - 176) / 6, height: (height - 176) / 6 } as DOMRect);
+		}
+
+		async function measureFrames() {
+			window.dispatchEvent(new Event('resize'));
+			await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+			await settle();
+		}
+
+		await measureFrames();
+		expect(workspace.style.getPropertyValue('--highlight-viewport-height')).toBe('724px');
+		click(container, 'zoom out'); click(container, 'zoom out'); await measureFrames();
+		expect(container.querySelector('nav')?.style.height).toBe('724px');
+		container.querySelectorAll<HTMLButtonElement>('nav button')[4].click(); await measureFrames();
+		expect(container.querySelector('nav')?.style.height).toBe('792px');
+		height = 600; await measureFrames();
+		expect(container.querySelector('nav')?.style.height).toBe('492px');
+	});
+
+	test.each(['default', 'uis'] as const)('moves one reading marker to the actual note time while scrolling either way in %s', async variant => {
+		let reduceMotion = false;
+		let motionChanged: (() => void) | undefined;
+		vi.stubGlobal('matchMedia', () => ({
+			get matches() { return reduceMotion; },
+			addEventListener: (_type: string, callback: () => void) => { motionChanged = callback; },
+			removeEventListener() {},
+		}));
+		const first = note('before-noon', 11, '流星群');
+		first.createdAt = new Date(new Date(first.createdAt).setMinutes(54)).toISOString();
+		const second = { ...first, id: 'noon', userId: 'second', replyId: first.id, createdAt: new Date(Date.parse(first.createdAt) + 360_000).toISOString() };
+		const third = { ...second, id: 'after-noon', replyId: second.id, createdAt: new Date(Date.parse(second.createdAt) + 360_000).toISOString() };
+		api.mockResolvedValueOnce([third, second, first]).mockResolvedValue([]);
+		const { container, props } = await mountHighlights(true, variant);
+		scrollViewport(container);
+		container.scrollTop = 0;
+		Object.defineProperty(container, 'clientHeight', { value: 628 });
+		props.scrollInsetTarget = container;
+		const overview = container.querySelector<HTMLElement>('[data-zoom]')!;
+		Object.defineProperty(overview.parentElement!, 'offsetWidth', { value: 500 });
+		container.querySelector<HTMLButtonElement>('[data-highlight-moment]')!.click();
+		await settle();
+		container.scrollTop = 0;
+		const rows = [...overview.querySelectorAll<HTMLElement>('[data-highlight-band="2"] [data-highlight-note-time]')];
+		expect(rows.map(row => row.dataset.noteRemovalId)).toEqual([first.id, second.id, third.id]);
+		rows.forEach((row, i) => {
+			row.getBoundingClientRect = () => {
+				const top = 120 + i * 300 - container.scrollTop;
+				return { top, bottom: top + 300, height: 300 } as DOMRect;
+			};
+		});
+		const nextFrame = () => new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+		window.dispatchEvent(new Event('resize'));
+		await nextFrame();
+		const marker = container.querySelector<HTMLElement>('[data-highlight-reading-marker]')!;
+		const clock = marker.querySelector('time')!;
+		expect(clock.textContent).toBe('11:54');
+		expect(marker.style.transform).toBe('translateY(297.5px)');
+		for (const [scroll, y, label, iso] of [[300, 300, '12:00', second.createdAt], [600, 302.5, '12:06', third.createdAt], [0, 297.5, '11:54', first.createdAt]] as const) {
+			container.scrollTop = scroll;
+			container.dispatchEvent(new Event('scroll'));
+			await nextFrame();
+			expect(container.querySelector('[data-highlight-reading-marker]')).toBe(marker);
+			expect(marker.style.transform).toBe(`translateY(${y}px)`);
+			expect(clock.dateTime).toBe(iso);
+			expect(clock.getAttribute('aria-label')).toBe(label);
+		}
+		// Interrupt two rapid time changes by switching off animation. Only the latest label may remain.
+		rows[1].dispatchEvent(new Event('focusin', { bubbles: true })); await settle();
+		rows[2].dispatchEvent(new Event('focusin', { bubbles: true })); await settle();
+		reduceMotion = true;
+		motionChanged?.();
+		await settle();
+		expect(clock.textContent).toBe('12:06');
+		expect(clock.querySelectorAll('span')).toHaveLength(1);
+		container.querySelectorAll<HTMLButtonElement>('nav button')[0].click();
+		await nextFrame();
+		expect(container.querySelector('[data-highlight-reading-marker]')).toBeNull();
 	});
 
 	test('keeps the hidden resume layout and detail state until fresh native note instances are ready', async () => {
@@ -276,7 +429,7 @@ describe('native timeline highlights', () => {
 		const { root, scroll } = scrollViewport(container);
 		const date = container.querySelector<HTMLInputElement>('input[type="date"]')!;
 		date.focus();
-		click(container, 'zoom in'); await settle();
+		container.querySelectorAll<HTMLButtonElement>('nav button')[4].click(); await settle();
 		expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 400 - inset, behavior: 'smooth' });
 		expect(root.getBoundingClientRect().top).toBe(102 + inset);
 		expect(window.document.activeElement).toBe(date);
@@ -289,7 +442,7 @@ describe('native timeline highlights', () => {
 		const { container } = await mountHighlights(true, 'default', readInset);
 		const { scroll } = scrollViewport(container);
 		readInset.mockClear();
-		click(container, 'zoom in');
+		container.querySelectorAll<HTMLButtonElement>('nav button')[4].click();
 		inset = 96;
 		await settle();
 		expect(scroll).toHaveBeenLastCalledWith({ top: 304, behavior: 'smooth' });
@@ -303,7 +456,7 @@ describe('native timeline highlights', () => {
 		api.mockResolvedValueOnce([note('one', 18)]).mockResolvedValue([]);
 		const { container } = await mountHighlights(true, 'default', 72);
 		const { scroll } = scrollViewport(container);
-		click(container, 'zoom in');
+		container.querySelectorAll<HTMLButtonElement>('nav button')[4].click();
 		click(container, 'zoom out');
 		await settle();
 		expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 280, behavior: 'smooth' });
@@ -313,7 +466,7 @@ describe('native timeline highlights', () => {
 		api.mockResolvedValueOnce([note('one', 18)]).mockResolvedValue([]);
 		const { container, props } = await mountHighlights(true, 'default', 72);
 		const { scroll } = scrollViewport(container);
-		click(container, 'zoom in');
+		container.querySelectorAll<HTMLButtonElement>('nav button')[4].click();
 		if (cancellation === 'inactive') props.active = false;
 		else props.src = 'local';
 		await settle();
@@ -325,7 +478,7 @@ describe('native timeline highlights', () => {
 		api.mockResolvedValueOnce([note('one', 18)]).mockResolvedValue([]);
 		const { container } = await mountHighlights(true, 'default', 72);
 		const { scroll } = scrollViewport(container);
-		click(container, 'zoom in'); await settle();
+		container.querySelectorAll<HTMLButtonElement>('nav button')[4].click(); await settle();
 		expect(scroll).toHaveBeenCalledExactlyOnceWith({ top: 328, behavior: 'instant' });
 	});
 

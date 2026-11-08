@@ -24,8 +24,8 @@ export type TimelineHighlightSpineTransition = {
 };
 
 export const HIGHLIGHT_SPINE_WIDTH = 20;
-export const HIGHLIGHT_SPINE_MIN_RADIUS = 0.85;
-export const HIGHLIGHT_SPINE_MAX_RADIUS = 3.8;
+export const HIGHLIGHT_SPINE_MIN_RADIUS = 1;
+export const HIGHLIGHT_SPINE_MAX_RADIUS = 6;
 
 const center = HIGHLIGHT_SPINE_WIDTH / 2;
 const clamp = (value: number, min: number, max: number): number => Math.min(max, Math.max(min, value));
@@ -49,25 +49,33 @@ export function createTimelineHighlightSpine(points: readonly TimelineHighlightP
 
 	const node = (position: number, density: number): TimelineHighlightSpineNode => ({
 		position,
-		radius: Math.min(height / 2, HIGHLIGHT_SPINE_MIN_RADIUS + density * (HIGHLIGHT_SPINE_MAX_RADIUS - HIGHLIGHT_SPINE_MIN_RADIUS)),
+		radius: HIGHLIGHT_SPINE_MIN_RADIUS + density * (HIGHLIGHT_SPINE_MAX_RADIUS - HIGHLIGHT_SPINE_MIN_RADIUS),
 		opacity: density === 0 ? 0 : 0.24 + density * 0.76,
 		radiusSlope: 0,
 		opacitySlope: 0,
 	});
 	const first = node(0, unique[0].density);
 	const last = node(1, unique[unique.length - 1].density);
-	const span = height - first.radius - last.radius;
+	const firstCap = capRadius(height, first);
+	const span = height - firstCap - capRadius(height, last);
 	const interior = span > 0 ? unique.flatMap(sample => {
-		const position = (sample.y - first.radius) / span;
+		const position = (sample.y - firstCap) / span;
 		return position > 0 && position < 1 ? [node(position, sample.density)] : [];
 	}) : [];
 	return { height, nodes: [first, ...interior, last] };
 }
 
+// Horizontal density remains readable when the timeline shrinks. Only the
+// vertical rounding of the two ends needs to fit inside a very short rail.
+function capRadius(height: number, node: TimelineHighlightSpineNode): number {
+	return Math.min(height / 2, node.radius);
+}
+
 function nodeY(geometry: TimelineHighlightSpineGeometry, node: TimelineHighlightSpineNode): number {
 	const first = geometry.nodes[0];
 	const last = geometry.nodes[geometry.nodes.length - 1];
-	return first.radius + Math.max(0, geometry.height - first.radius - last.radius) * node.position;
+	const firstCap = capRadius(geometry.height, first);
+	return firstCap + Math.max(0, geometry.height - firstCap - capRadius(geometry.height, last)) * node.position;
 }
 
 function hermite(a: number, b: number, aSlope: number, bSlope: number, span: number, t: number): { value: number; slope: number } {
@@ -147,15 +155,15 @@ export function timelineHighlightSpinePath(geometry: TimelineHighlightSpineGeome
 	}).join(' ');
 	const first = nodes[0];
 	const last = nodes[nodes.length - 1];
-	return `M ${point(first, 1)} ${edge(nodes, 1)} A ${rounded(last.radius)} ${rounded(last.radius)} 0 0 1 ${point(last, -1)} ${edge([...nodes].reverse(), -1)} A ${rounded(first.radius)} ${rounded(first.radius)} 0 0 1 ${point(first, 1)} Z`;
+	return `M ${point(first, 1)} ${edge(nodes, 1)} A ${rounded(last.radius)} ${rounded(capRadius(geometry.height, last))} 0 0 1 ${point(last, -1)} ${edge([...nodes].reverse(), -1)} A ${rounded(first.radius)} ${rounded(capRadius(geometry.height, first))} 0 0 1 ${point(first, 1)} Z`;
 }
 
 export function timelineHighlightSpineStops(geometry: TimelineHighlightSpineGeometry): { offset: number; opacity: number }[] {
 	const { nodes, height } = geometry;
 	if (nodes.length === 0 || height === 0) return [];
 	const stops = [{ offset: 0, opacity: nodes[0].opacity }];
-	const firstRadius = nodes[0].radius;
-	const visibleSpan = Math.max(0, height - firstRadius - nodes[nodes.length - 1].radius);
+	const firstRadius = capRadius(height, nodes[0]);
+	const visibleSpan = Math.max(0, height - firstRadius - capRadius(height, nodes[nodes.length - 1]));
 	for (let index = 0; index < nodes.length - 1; index++) {
 		const a = nodes[index];
 		const b = nodes[index + 1];

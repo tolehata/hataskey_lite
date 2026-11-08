@@ -3,7 +3,9 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { describe, expect, test } from 'vitest';
+import { createApp, h, nextTick, reactive } from 'vue';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import MkTimelineHighlightSpine from '@/components/MkTimelineHighlightSpine.vue';
 import {
 	createTimelineHighlightSpine,
 	createTimelineHighlightSpineTransition,
@@ -31,6 +33,38 @@ function expectSameCurve(a: TimelineHighlightSpineGeometry, b: TimelineHighlight
 }
 
 describe('ハイライトの連続した密度曲線', () => {
+	test('全景を縮小しても基線2pxとピーク12pxを保ち、補間途中も細くならない', () => {
+		const makeGeometry = (height: number) => createTimelineHighlightSpine([
+			{ y: height * 0.1, density: 0 }, { y: height * 0.5, density: 1 }, { y: height * 0.9, density: 0.25 },
+		], height);
+		const expanded = makeGeometry(1800);
+		for (const height of [720, 336, 264]) {
+			const compact = makeGeometry(height);
+			const transition = createTimelineHighlightSpineTransition(expanded, compact)!;
+			for (const progress of [0, 0.2, 0.5, 0.8, 1]) {
+				const current = interpolateTimelineHighlightSpine(transition, progress);
+				expect(current.nodes.map(node => node.radius * 2)).toEqual(expanded.nodes.map(node => node.radius * 2));
+				expect(Math.min(...current.nodes.map(node => node.radius * 2))).toBe(2);
+				expect(Math.max(...current.nodes.map(node => node.radius * 2))).toBe(12);
+				expect(current.nodes.map(node => node.opacity)).toEqual(expanded.nodes.map(node => node.opacity));
+			}
+		}
+	});
+
+	test('ごく短い線では端の縦半径だけを縮め、密度の横幅を保持する', () => {
+		const geometry = createTimelineHighlightSpine([{ y: 0, density: 1 }], 0.5);
+		expect(geometry.nodes.map(node => node.radius * 2)).toEqual([12, 12]);
+		const path = timelineHighlightSpinePath(geometry);
+		expect(path.match(/A 6 0\.25 /g)).toHaveLength(2);
+		const stops = timelineHighlightSpineStops(geometry);
+		expect(stops[0]).toEqual({ offset: 0, opacity: 1 });
+		expect(stops.at(-1)).toEqual({ offset: 1, opacity: 1 });
+		for (const stop of stops) {
+			expect(stop.offset).toBeGreaterThanOrEqual(0);
+			expect(stop.offset).toBeLessThanOrEqual(1);
+		}
+	});
+
 	test('一つの閉じた輪郭で盛り上がりを描き、元の密度の幅を保つ', () => {
 		const geometry = createTimelineHighlightSpine([
 			{ y: 15, density: 0 }, { y: 50, density: 1 }, { y: 85, density: 0 },
@@ -157,5 +191,76 @@ describe('ハイライトの連続した密度曲線', () => {
 		const transition = createTimelineHighlightSpineTransition(first, dense)!;
 		expectSameCurve(first, interpolateTimelineHighlightSpine(transition, 0));
 		expectSameCurve(dense, interpolateTimelineHighlightSpine(transition, 1));
+	});
+});
+
+const cleanup: Array<() => void> = [];
+afterEach(() => {
+	cleanup.splice(0).forEach(run => run());
+	vi.restoreAllMocks();
+});
+
+function mountSpine(motion: boolean) {
+	const props = reactive({
+		points: [{ y: 100, density: 0 }, { y: 500, density: 1 }, { y: 900, density: 0 }],
+		height: 1000,
+		motion,
+	});
+	const host = window.document.createElement('div');
+	window.document.body.append(host);
+	const app = createApp({ render: () => h(MkTimelineHighlightSpine, props) });
+	app.mount(host);
+	cleanup.push(() => { app.unmount(); host.remove(); });
+	return { props, svg: host.querySelector('svg')! };
+}
+
+describe('ハイライト密度線のSVG寸法', () => {
+	test('縦寸法だけを更新し、横方向は固定pxで描画する', async () => {
+		const frame = vi.spyOn(window, 'requestAnimationFrame');
+		const { props, svg } = mountSpine(false);
+		props.height = 320;
+		props.points = [{ y: 32, density: 0 }, { y: 160, density: 1 }, { y: 288, density: 0 }];
+		await nextTick();
+		expect(svg.getAttribute('width')).toBe('20');
+		expect(svg.style.width).toBe('20px');
+		expect(svg.getAttribute('height')).toBe('320');
+		expect(svg.style.height).toBe('320px');
+		expect(svg.getAttribute('viewBox')).toBe('0 0 20 320');
+		expect(svg.getAttribute('preserveAspectRatio')).toBe('none');
+		expect(svg.querySelector('rect')?.getAttribute('width')).toBe('2');
+		expect(svg.querySelector('path')?.getAttribute('d')).toContain('16 160');
+		expect(frame).not.toHaveBeenCalled();
+	});
+
+	test('拡縮アニメーションでも横幅を保ち、動きを無効化すると最新の寸法へ即時確定する', async () => {
+		let nextId = 0;
+		const callbacks = new Map<number, FrameRequestCallback>();
+		vi.spyOn(window, 'requestAnimationFrame').mockImplementation(callback => {
+			callbacks.set(++nextId, callback);
+			return nextId;
+		});
+		vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(id => { callbacks.delete(id); });
+		const { props, svg } = mountSpine(true);
+		props.height = 320;
+		props.points = [{ y: 32, density: 0 }, { y: 160, density: 1 }, { y: 288, density: 0 }];
+		await nextTick();
+		for (const time of [100, 340]) {
+			const pending = [...callbacks.values()];
+			callbacks.clear();
+			for (const callback of pending) callback(time);
+			await nextTick();
+		}
+		const height = Number(svg.getAttribute('height'));
+		expect(height).toBeGreaterThan(320);
+		expect(height).toBeLessThan(1000);
+		expect(svg.style.width).toBe('20px');
+		expect(svg.querySelector('rect')?.getAttribute('width')).toBe('2');
+		expect(svg.getAttribute('viewBox')).toBe(`0 0 20 ${height}`);
+		expect(callbacks.size).toBe(1);
+		props.motion = false;
+		await nextTick();
+		expect(svg.getAttribute('height')).toBe('320');
+		expect(svg.style.height).toBe('320px');
+		expect(callbacks.size).toBe(0);
 	});
 });

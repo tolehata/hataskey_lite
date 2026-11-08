@@ -15311,6 +15311,14 @@ export interface Locale extends ILocale {
              * ノート
              */
             "note": string;
+            /**
+             * 話題の流れ
+             */
+            "flow": string;
+            /**
+             * まとまった盛り上がりはありません
+             */
+            "noMoments": string;
         };
         "_seasonalTree": {
             /**

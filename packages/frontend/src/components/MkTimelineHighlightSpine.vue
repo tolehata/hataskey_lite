@@ -8,7 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-only
 	:class="$style.root"
 	:width="HIGHLIGHT_SPINE_WIDTH"
 	:height="displayed.height"
-	:viewBox="`0 0 ${HIGHLIGHT_SPINE_WIDTH} ${Math.max(1, displayed.height)}`"
+	:style="{ width: `${HIGHLIGHT_SPINE_WIDTH}px`, height: `${displayed.height}px` }"
+	:viewBox="`0 0 ${HIGHLIGHT_SPINE_WIDTH} ${displayed.height || 1}`"
+	preserveAspectRatio="none"
 	aria-hidden="true"
 	focusable="false"
 >
@@ -94,7 +96,6 @@ onBeforeUnmount(() => {
 <style lang="scss" module>
 .root {
 	display: block;
-	width: 20px;
 	flex-shrink: 0;
 	overflow: visible;
 	pointer-events: none;

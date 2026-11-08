@@ -211,12 +211,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<div ref="notificationTargetEl" :class="$style.notificationViewport" :data-mobile="!isDesktop" :style="{ height: `${navbarNotificationShowing ? navbarNotificationHeight : 0}px` }"></div>
 								<div v-show="!mobileNotificationOnly" :class="$style.topPillNav">
 									<div :class="$style.topPillTabs">
-										<button v-if="highlightSource && !isPageView && !deckActive" ref="highlightsButton" type="button" :class="$style.topTabBtn" :data-highlights-active="highlightsOpen" :aria-pressed="highlightsOpen" :aria-label="i18n.ts._hata._highlights.title" :title="i18n.ts._hata._highlights.title" @click="playSimpleNavMotion($event, 'highlights'); toggleHighlights()">
-											<i class="ti ti-sparkles" aria-hidden="true"></i>
-											<span v-if="highlightsOpen" :class="$style.topTabLabel">{{ i18n.ts._hata._highlights.title }}</span>
-										</button>
-										<template v-for="item in visibleTopTabs" :key="item.id">
-											<button :class="$style.topTabBtn" :data-timeline-active="!highlightsOpen && !isCollectionTimelinePage && tab === item.id" :aria-pressed="!highlightsOpen && !isCollectionTimelinePage && tab === item.id" @click="playSimpleNavMotion($event, item.id); switchTab(item.id as TabType)">
+										<template v-for="item in highlightTopTabs" :key="item.id">
+											<button v-if="item.id === 'highlights'" :ref="setHighlightsButton" type="button" :class="$style.topTabBtn" :data-highlights-active="highlightsOpen" :aria-pressed="highlightsOpen" :aria-label="item.label" :title="item.label" @click="playSimpleNavMotion($event, 'highlights'); toggleHighlights()">
+												<i :class="item.icon" aria-hidden="true"></i>
+												<span v-if="highlightsOpen" :class="$style.topTabLabel">{{ item.label }}</span>
+											</button>
+											<button v-else :class="$style.topTabBtn" :data-timeline-active="!highlightsOpen && !isCollectionTimelinePage && tab === item.id" :aria-pressed="!highlightsOpen && !isCollectionTimelinePage && tab === item.id" @click="playSimpleNavMotion($event, item.id); switchTab(item.id as TabType)">
 												<i :class="item.icon"></i>
 												<span v-if="!highlightsOpen && !isCollectionTimelinePage && tab === item.id" :class="$style.topTabLabel">{{ simpleMenuDisplayLabel(item.id, item.label) }}</span>
 											</button>
@@ -302,7 +302,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 								<MkTrendingTimeline v-else-if="tab === 'trending'" key="trending" newNotesNavbarKey="main:trending" :glassBg="timelineGlassBg"/>
 							</KeepAlive>
 							</div>
-							<div v-if="highlightsMounted && highlightSource" v-show="highlightsOpen" ref="highlightsView" tabindex="-1" :inert="highlightViewTarget != null" :aria-busy="highlightLoading">
+							<div v-if="highlightsMounted && highlightSource" v-show="highlightsOpen" ref="highlightsView" tabindex="-1" :inert="highlightViewTarget != null" :aria-busy="highlightLoading" @vue:mounted="onHighlightsMounted">
 								<div v-if="highlightError || highlightLoading" :class="$style.highlightError" role="status">{{ highlightError || i18n.ts._hata._highlights.travelling }}</div>
 								<MkTimelineHighlights :src="highlightSource" :withRenotes="withRenotes" :withSensitive="withSensitive" :onlyFiles="onlyFiles" :glassBg="timelineGlassBg" :scrollInset="getHighlightScrollInset" :scrollInsetTarget="topNavStackEl" :active="highlightsOpen && !isPageView && !deckActive" @navigate="navigateHighlight" @invalidate="invalidateHighlightRequest"/>
 							</div>
@@ -474,6 +474,7 @@ import type { HataSideButton, HataSideGroup, HataSideWidget, HataSideWidgetKind 
 import { globalEvents } from '@/events.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkTimelineHighlights from '@/components/MkTimelineHighlights.vue';
+import { resolveHighlightSource, resolveHighlightTab } from '@/utility/timeline-highlight-tabs.js';
 import { createTimelineHighlightTabMotion } from '@/utility/timeline-highlight-tab-motion.js';
 import { createTimelineHighlightNavigation } from '@/utility/timeline-highlight-navigation.js';
 import type { TimelineHighlightNavigationState } from '@/utility/timeline-highlight-navigation.js';
@@ -862,6 +863,7 @@ mainRouter.on('change', () => {
 // ===== タブ =====
 // 旗鯖fork: 'trending' を追加 (トレンドタイムライン (TTL))
 type TabType = 'following' | 'mixed' | 'local' | 'social' | 'trending';
+type TimelineNavTab = TabType | 'highlights';
 
 // 旗鯖fork: 再読み込み時に最後のタブを復元する。
 // 復元できない場合は 'following' にフォールバックする。
@@ -893,17 +895,18 @@ const highlightHistory = ref(false);
 const highlightLoading = ref(false);
 const highlightError = ref('');
 const highlightTravel = ref<TimelineHighlightNavigationState>('idle');
-const highlightSource = computed<'home' | 'local' | 'social' | 'global' | null>(() => {
-	if (!isHataskeyTimelineAllowed(tab.value)) return null;
-	return tab.value === 'following' ? 'home' : tab.value === 'mixed' ? 'global' : tab.value === 'local' ? 'local' : tab.value === 'social' ? 'social' : null;
-});
+const highlightLastNativeTab = ref<TabType | null>(null);
+const highlightReturnTab = ref<TabType | null>(null);
+watch(tab, selected => {
+	if (resolveHighlightSource(selected) && isHataskeyTimelineAllowed(selected)) highlightLastNativeTab.value = selected;
+}, { immediate: true, flush: 'sync' });
 let highlightRevision = 0;
 let highlightMapScroll = 0;
 let highlightTimelineScroll = 0;
 
 // ===== prefer連動: 上部タブ =====
 // 旗鯖fork: トレンドタブ (TTL) は専用トグル simpleUi.showTrendingTab で制御し、
-// 有効時は topNav 設定とは独立して最左に差し込む (既存ユーザーの topNav 設定を変更しないため)
+// 有効時はユーザー設定の標準TLの後ろに表示する。
 // visible が無い項目は表示扱い。設定画面・下部ナビ・保存時の正規化と同じ判定にそろえる
 // (Hataskey から移行した保存値で、設定上はオンなのにタブが消える不具合があった)。
 const visibleTopTabs = computed(() => {
@@ -917,12 +920,30 @@ const tabOrder = computed<TabType[]>(() => {
 	return tabs;
 });
 
+const highlightSourceTab = computed(() => resolveHighlightTab(tab.value, highlightLastNativeTab.value, visibleTopTabs.value.map(item => item.id)));
+const highlightSource = computed(() => resolveHighlightSource(highlightSourceTab.value));
+const highlightTopTabs = computed(() => {
+	const tabs = [...visibleTopTabs.value];
+	if (!highlightSourceTab.value || isPageView.value || deckActive.value) return tabs;
+	const trend = tabs.findIndex(item => item.id === 'trending');
+	const index = trend >= 0 ? trend + 1 : tabs.length;
+	tabs.splice(index, 0, { id: 'highlights', icon: 'ti ti-sparkles', label: i18n.ts._hata._highlights.title });
+	return tabs;
+});
+const highlightTabOrder = computed<TimelineNavTab[]>(() => {
+	const order: TimelineNavTab[] = [...tabOrder.value];
+	const index = highlightTopTabs.value.findIndex(item => item.id === 'highlights');
+	if (index >= 0) order.splice(index, 0, 'highlights');
+	return order;
+});
+const highlightTabIndex = computed(() => highlightTabOrder.value.indexOf(highlightsOpen.value ? 'highlights' : tab.value));
+
+function highlightTabDirection(from: TimelineNavTab, to: TimelineNavTab): 1 | -1 {
+	return highlightTabOrder.value.indexOf(to) >= highlightTabOrder.value.indexOf(from) ? 1 : -1;
+}
+
 watch(tab, (next, previous) => {
-	if (highlightsOpen.value) { timelineSlideDirection.value = 1; return; }
-	const order = tabOrder.value;
-	const from = order.indexOf(previous);
-	const to = order.indexOf(next);
-	if (from >= 0 && to >= 0 && from !== to) timelineSlideDirection.value = to > from ? 1 : -1;
+	timelineSlideDirection.value = highlightTabDirection(highlightsOpen.value ? 'highlights' : previous, next);
 }, { flush: 'sync' });
 
 // ===== prefer連動: 下部ナビ =====
@@ -1400,16 +1421,17 @@ async function openAccountMenu(ev: MouseEvent) {
 
 // ===== スワイプ =====
 const timelineTabGestures = createTimelineTabGestures({
-	enabled: () => !navbarSearchOpen.value && tabSwipeEnabled.value && !isPageView.value && !deckActive.value && !highlightsOpen.value && highlightViewTarget.value == null && highlightTravel.value !== 'moving',
+	enabled: () => !navbarSearchOpen.value && tabSwipeEnabled.value && !isPageView.value && !deckActive.value && !highlightLoading.value && highlightViewTarget.value == null && highlightTravel.value !== 'moving',
 	root: () => contentEl.value,
 	canMove: (direction, source) => {
-		const index = tabOrder.value.indexOf(tab.value);
-		return index >= 0 && (tabOrder.value[index + direction] != null || (source === 'touch' && direction === -1 && index === 0));
+		const index = highlightTabIndex.value;
+		return index >= 0 && (highlightTabOrder.value[index + direction] != null || (source === 'touch' && direction === -1 && index === 0));
 	},
 	move: (direction, source) => {
-		const index = tabOrder.value.indexOf(tab.value);
-		const next = tabOrder.value[index + direction];
-		if (next) switchTab(next);
+		const index = highlightTabIndex.value;
+		const next = highlightTabOrder.value[index + direction];
+		if (next === 'highlights') void setHighlightView(true);
+		else if (next) switchTab(next);
 		else if (source === 'touch' && direction === -1 && index === 0) simpleDrawerShowing.value = true;
 	},
 });
@@ -2012,6 +2034,20 @@ function getHighlightScrollInset(): number {
 
 const highlightViewMotion = createTimelineHighlightTabMotion({ motion: () => newNotesMotionEnabled.value });
 
+function setHighlightsButton(element: unknown) {
+	highlightsButton.value = element instanceof HTMLButtonElement ? element : null;
+}
+
+function onHighlightsMounted() {
+	// Changing the backing TL mounts this view after the outer tab has finished leaving.
+	if (!highlightsOpen.value || highlightViewTarget.value != null || !highlightReturnTab.value || isPageView.value || deckActive.value) return;
+	if (contentEl.value) {
+		contentEl.value.scrollTop = highlightMapScroll;
+		lastScrollY = contentEl.value.scrollTop;
+	}
+	highlightsView.value?.focus({ preventScroll: true });
+}
+
 function cancelHighlightViewSwitch() {
 	highlightViewRevision++;
 	highlightViewMotion.cancel();
@@ -2019,7 +2055,12 @@ function cancelHighlightViewSwitch() {
 }
 
 function toggleHighlights() {
-	return setHighlightView(!(highlightViewTarget.value ?? highlightsOpen.value));
+	const open = !(highlightViewTarget.value ?? highlightsOpen.value);
+	if (!open && highlightReturnTab.value && tabOrder.value.includes(highlightReturnTab.value)) {
+		switchTab(highlightReturnTab.value);
+		return;
+	}
+	return setHighlightView(open);
 }
 
 function closeHighlights() {
@@ -2027,13 +2068,27 @@ function closeHighlights() {
 }
 
 async function setHighlightView(open: boolean) {
-	if (isPageView.value || deckActive.value || (open && !highlightSource.value)) return;
+	const sourceTab = highlightSourceTab.value;
+	if (isPageView.value || deckActive.value || (open && !sourceTab)) return;
 	cancelHighlightViewSwitch();
 	stopHighlightRequest();
 	if (open === highlightsOpen.value) return;
 	const revision = highlightViewRevision;
 	const current = () => revision === highlightViewRevision && !isPageView.value && !deckActive.value;
-	const direction = open ? -1 : 1;
+	const direction = open ? highlightTabDirection(tab.value, 'highlights') : highlightTabDirection('highlights', tab.value);
+	if (open && sourceTab && sourceTab !== tab.value) {
+		// Trend and external feeds cannot reveal these notes. Mount the corresponding
+		// native timeline beneath Highlights in the same tab transition.
+		const previous = tab.value;
+		tab.value = sourceTab;
+		highlightReturnTab.value = previous;
+		timelineSlideDirection.value = direction;
+		highlightsMounted.value = true;
+		highlightsOpen.value = true;
+		showTopBar.value = true;
+		return;
+	}
+	highlightReturnTab.value = null;
 	highlightViewTarget.value = open;
 	highlightError.value = '';
 	if (highlightsOpen.value) highlightMapScroll = contentEl.value?.scrollTop ?? 0;
@@ -2113,11 +2168,12 @@ function onHighlightHistoryChange(active: boolean) {
 	if (!active) highlightNavigation.cancel();
 }
 
-watch([tab, withRenotes, withSensitive, onlyFiles], () => {
+watch([tab, withRenotes, withSensitive, onlyFiles, highlightSourceTab], () => {
 	cancelHighlightViewSwitch();
 	stopHighlightRequest();
 	highlightsOpen.value = false;
 	highlightsMounted.value = false;
+	highlightReturnTab.value = null;
 	highlightHistory.value = false;
 	highlightError.value = '';
 	highlightMapScroll = 0;
