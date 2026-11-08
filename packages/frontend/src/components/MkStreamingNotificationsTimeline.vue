@@ -541,4 +541,11 @@ defineExpose({
 	background: var(--MI_THEME-panel);
 	border-top: solid 0.5px var(--MI_THEME-divider);
 }
+
+:global(html.hataGlassUi [data-notification-surface]) .notifications,
+:global(html.hataGlassUi [data-notification-surface]) .more {
+	background: transparent;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
 </style>

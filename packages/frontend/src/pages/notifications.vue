@@ -16,7 +16,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div :class="{['_spacer']: !notification }" style="--MI_SPACER-w: 800px;">
 		<div v-if="tab === 'all'">
-			<MkStreamingNotificationsTimeline :class="[$style.notifications, { [$style.noRadius]: notification }]" :excludeTypes="excludeTypes" :excludeBots="excludeBots"/>
+			<MkStreamingNotificationsTimeline data-notification-surface :class="[$style.notifications, { [$style.noRadius]: notification }]" :excludeTypes="excludeTypes" :excludeBots="excludeBots"/>
 		</div>
 		<div v-else-if="tab === 'mentions'">
 			<MkNotesTimeline :paginator="mentionsPaginator" :notification="notification"/>
@@ -160,6 +160,21 @@ definePage(() => !props.notification ? {
 	&.noRadius {
 		border-radius: 0;
 	}
+}
+
+// Keep rows, date separators and the load-more button on one glass surface.
+:global(html.hataGlassUi) .notifications {
+	background: color-mix(in srgb,
+		color-mix(in srgb, var(--MI_THEME-accent) 18%, var(--MI_THEME-panel))
+		var(--htk-glass-card-opacity, 55%), transparent);
+	-webkit-backdrop-filter: var(--MI-blur, blur(22px) saturate(1.6));
+	backdrop-filter: var(--MI-blur, blur(22px) saturate(1.6));
+}
+
+:global(html[data-color-scheme=light].hataGlassUi) .notifications {
+	background: color-mix(in srgb,
+		color-mix(in srgb, var(--MI_THEME-accent) 8%, var(--MI_THEME-panel))
+		var(--htk-glass-card-opacity, 55%), transparent);
 }
 
 /* 旗鯖fork: ピル型タブ (中央上部配置、Hataskey UI 統一デザイン) */

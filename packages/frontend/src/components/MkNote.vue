@@ -1625,6 +1625,14 @@ function emitUpdReaction(emoji: string, delta: number) {
 	background: transparent;
 }
 
+:global(html.hataGlassUi [data-notification-surface]) .root,
+:global(html.hataGlassUi [data-notification-surface]) .article {
+	background: transparent;
+	box-shadow: none;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
 /* アバターを円形に(旗鯖は円形が主流) */
 :global(html.hataGlassUi) .avatar {
 	border-radius: 50%;

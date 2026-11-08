@@ -377,6 +377,12 @@ const rejectGroupInvitation = () => {
 }
 
 
+:global(html.hataGlassUi [data-notification-surface]) .root:not([data-toast='true']) {
+	background: transparent;
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+}
+
 .root[data-toast='true'] {
 	padding:0; font-size:12px; line-height:1.5; align-items:center;
 	background:transparent; backdrop-filter:none; -webkit-backdrop-filter:none;
