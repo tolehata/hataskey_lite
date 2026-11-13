@@ -5,8 +5,9 @@
 
 process.env.NODE_ENV = 'test';
 
-import { jest } from '@jest/globals';
-import { ModuleMocker } from 'jest-mock';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { Mocked } from 'vitest';
+import { mockDeep } from 'vitest-mock-extended';
 import { Test } from '@nestjs/testing';
 import type {
 	AnnouncementReadsRepository,
@@ -16,7 +17,6 @@ import type {
 	UsersRepository,
 } from '@/models/_.js';
 import type { TestingModule } from '@nestjs/testing';
-import type { MockFunctionMetadata } from 'jest-mock';
 import { GlobalModule } from '@/GlobalModule.js';
 import { AnnouncementService } from '@/core/AnnouncementService.js';
 import { AnnouncementEntityService } from '@/core/entities/AnnouncementEntityService.js';
@@ -28,8 +28,6 @@ import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { secureRndstr } from '@/misc/secure-rndstr.js';
-
-const moduleMocker = new ModuleMocker(global);
 
 describe('AnnouncementService', () => {
 	let app: TestingModule;
@@ -78,17 +76,15 @@ describe('AnnouncementService', () => {
 			.useMocker((token) => {
 				if (token === GlobalEventService) {
 					return {
-						publishMainStream: jest.fn(),
-						publishBroadcastStream: jest.fn(),
+						publishMainStream: vi.fn(),
+						publishBroadcastStream: vi.fn(),
 					};
 				} else if (token === ModerationLogService) {
 					return {
-						log: jest.fn(),
+						log: vi.fn(),
 					};
 				} else if (typeof token === 'function') {
-					const mockMetadata = moduleMocker.getMetadata(token) as MockFunctionMetadata<any, any>;
-					const Mock = moduleMocker.generateFromMetadata(mockMetadata);
-					return new Mock();
+					return mockDeep();
 				}
 			})
 			.compile();
@@ -309,7 +305,5 @@ describe('AnnouncementService', () => {
 		});
 	});
 
-	describe('read', () => {
-		// TODO
-	});
+	describe.todo('read');
 });

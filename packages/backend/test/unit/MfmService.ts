@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { beforeAll, describe, test } from 'vitest';
 import * as assert from 'assert';
 import * as mfm from 'mfc-js';
 import { Test } from '@nestjs/testing';
