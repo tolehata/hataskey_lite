@@ -299,26 +299,37 @@ describe('ログイン前のモバイルパネル操作', () => {
 		assertActivePanel(item.container, 'members');
 	});
 
-	test.each([
-		['prev', 'ArrowLeft'],
-		['prev', 'Home'],
-		['next', 'ArrowLeft'],
-		['next', 'Home'],
-	] as const)('%sボタンで%sを押すとアクティブ人数へ戻り、有効なボタンのフォーカスを保つ', async (direction, key) => {
+	// 最後のパネルでは「次」が無効でフォーカスできないため、操作の起点は「前」だけになる。
+	test.each(['ArrowLeft', 'Home'] as const)('prevボタンで%sを押すとアクティブ人数へ戻り、無効になったボタンから有効なボタンへフォーカスを移す', async key => {
 		const item = mount();
 		await flush();
 		arrowButton(item.container, 'next').click();
 		await flush();
 		assertActivePanel(item.container, 'members');
-		const button = arrowButton(item.container, direction);
+		const button = arrowButton(item.container, 'prev');
 		button.focus();
+		expect(window.document.activeElement).toBe(button);
 		const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
 		button.dispatchEvent(event);
 		await flush();
 		expect(event.defaultPrevented).toBe(true);
 		expect(mocks.scrollTo).toHaveBeenLastCalledWith({ left: 0, behavior: 'smooth' });
-		if (!button.disabled) expect(window.document.activeElement).toBe(button);
 		assertActivePanel(item.container, 'active');
+		expect(button.disabled).toBe(true);
+		expect(window.document.activeElement).toBe(arrowButton(item.container, 'next'));
+	});
+
+	test('クリックで最初のパネルへ戻ったときも、有効なボタンへフォーカスを移す', async () => {
+		const item = mount();
+		await flush();
+		arrowButton(item.container, 'next').click();
+		await flush();
+		const button = arrowButton(item.container, 'prev');
+		button.focus();
+		button.click();
+		await flush();
+		assertActivePanel(item.container, 'active');
+		expect(window.document.activeElement).toBe(arrowButton(item.container, 'next'));
 	});
 
 	test('日本語の矢印名と現在項目を読み上げ、位置のドットは装飾として扱う', async () => {

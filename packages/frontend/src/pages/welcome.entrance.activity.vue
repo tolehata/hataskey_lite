@@ -21,12 +21,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</section>
 	</div>
 	<div v-if="panels.length > 1" :class="$style.pager" role="group" :aria-label="language === 'ja' ? 'サーバー情報の切り替え。左右にスワイプできます' : 'Server information. Swipe left or right'" @keydown="onPageKey">
-		<button type="button" class="_button" :class="$style.pageButton" data-activity-prev :disabled="activeIndex === 0" :aria-label="language === 'ja' ? '前の項目' : 'Previous panel'" @click="movePanel(-1)"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
+		<button type="button" class="_button" :class="$style.pageButton" data-activity-prev :disabled="activeIndex === 0" :aria-label="language === 'ja' ? '前の項目' : 'Previous panel'" @click="keepPagerFocus($event, () => movePanel(-1))"><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
 		<div :class="$style.pageStatus">
 			<span data-activity-current role="status" aria-live="polite" aria-atomic="true">{{ labels[activePanel] }}</span>
 			<span :class="$style.dots" aria-hidden="true"><span v-for="panel in panels" :key="panel" :class="$style.dot" :data-active="activePanel === panel"></span></span>
 		</div>
-		<button type="button" class="_button" :class="$style.pageButton" data-activity-next :disabled="activeIndex >= panels.length - 1" :aria-label="language === 'ja' ? '次の項目' : 'Next panel'" @click="movePanel(1)"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
+		<button type="button" class="_button" :class="$style.pageButton" data-activity-next :disabled="activeIndex >= panels.length - 1" :aria-label="language === 'ja' ? '次の項目' : 'Next panel'" @click="keepPagerFocus($event, () => movePanel(1))"><i class="ti ti-chevron-right" aria-hidden="true"></i></button>
 	</div>
 </div>
 </template>
@@ -126,13 +126,27 @@ function movePanel(direction: -1 | 1) {
 	selectPanel(panels.value[index]);
 }
 
+// 端のパネルへ移ると押したボタンが無効になり、フォーカスが外れて続けて操作できなくなる。
+// そのときは、もう一方の有効なボタンへフォーカスを移す。
+function keepPagerFocus(event: Event, move: () => void) {
+	const button = event.target instanceof Element ? event.target.closest('button') : null;
+	const hadFocus = button != null && window.document.activeElement === button;
+	move();
+	if (!hadFocus) return;
+	void nextTick(() => {
+		if (button.disabled) button.parentElement?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+	});
+}
+
 function onPageKey(event: KeyboardEvent) {
 	const keys = ['ArrowLeft', 'ArrowRight', 'Home', 'End'];
 	if (!keys.includes(event.key)) return;
 	event.preventDefault();
-	if (event.key === 'Home') selectPanel(panels.value[0]);
-	else if (event.key === 'End') selectPanel(panels.value[panels.value.length - 1]);
-	else movePanel(event.key === 'ArrowRight' ? 1 : -1);
+	keepPagerFocus(event, () => {
+		if (event.key === 'Home') selectPanel(panels.value[0]);
+		else if (event.key === 'End') selectPanel(panels.value[panels.value.length - 1]);
+		else movePanel(event.key === 'ArrowRight' ? 1 : -1);
+	});
 }
 
 let observer: ResizeObserver | undefined;
