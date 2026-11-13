@@ -16,6 +16,8 @@ export const baseConfig = defineConfig({
 		},
 		restoreMocks: true,
 		testTimeout: 60000,
+		// jest applied testTimeout to hooks too; suites that build a Nest module per test need the same room.
+		hookTimeout: 60000,
 		maxWorkers: 1,
 		logHeapUsage: true,
 		vmMemoryLimit: 1024,
