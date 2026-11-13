@@ -240,11 +240,11 @@ describe('production update introduction', () => {
 	});
 	test('the shipped single page keeps focus and finishes with the release-notes link', async () => {
 		await mount();
-		expect(host.querySelector('#hata-whats-new-title')?.textContent).toBe('今回の更新内容(hata-13.0)');
+		expect(host.querySelector('#hata-whats-new-title')?.textContent).toBe('今回の更新内容(lite-13.2b)');
 		expect(requiredElement('[data-summary]').getAttribute('data-summary')).toBe('release-notes');
 		expect(requiredElement('[data-story] h2').textContent).toBe('詳しくはリリースノートをご確認ください');
 		const link = requiredElement<HTMLAnchorElement>('[data-story] a');
-		expect(link.href).toBe('https://github.com/tolehata/hataskey_lite/blob/master/HATA-CHANGELOG.md#hata-130');
+		expect(link.href).toBe('https://github.com/tolehata/hataskey_lite/blob/master/HATA-CHANGELOG.md#lite-132b');
 		expect(link.target).toBe('_blank');
 		expect(link.rel).toBe('noopener noreferrer');
 		expect(host.querySelector('footer')?.textContent).toContain('1 / 1');

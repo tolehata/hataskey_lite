@@ -10,16 +10,20 @@ describe('approved release stories', () => {
 	test('the displayed-version gate stays aligned with the package and release metadata', () => {
 		const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 		expect(HATA_WHATS_NEW.version).toBe(pkg.version);
-		expect(HATA_WHATS_NEW.version).toBe('2026.10.1-hata.13.0');
+		expect(HATA_WHATS_NEW.version).toBe('2026.10.1-lite.13.2b');
 		const version = getHataWhatsNewDisplayVersion(pkg.version);
-		expect(version).toBe('hata-13.0');
+		expect(version).toBe('lite-13.2b');
 		const changelog = fs.readFileSync(path.join(root, 'HATA-CHANGELOG.md'), 'utf8');
+		expect(changelog.indexOf('## lite-13.2b\n')).toBeGreaterThan(0);
+		expect(changelog.indexOf('## lite-13.2b\n')).toBeLessThan(changelog.indexOf('## hata-13.0\n'));
 		expect(changelog.indexOf('## hata-13.0\n')).toBeGreaterThan(0);
-		// hataskey Lite keeps one release; the history before Lite lives in the original repository.
+		// hataskey Lite keeps only its own releases; the history before Lite lives in the original repository.
 		expect(changelog).toContain('https://github.com/tolehata/hataskey/blob/master/HATA-CHANGELOG.md');
 		expect(changelog).not.toContain('（未リリース）');
-		expect(/^## (hata-[\d.]+)$/mu.exec(changelog)?.[1]).toBe(version);
+		expect(/^## ((?:hata|lite)-[\d.]+[a-z]?)$/mu.exec(changelog)?.[1]).toBe(version);
 		expect(getHataWhatsNewDisplayVersion('development')).toBe('development');
+		expect(getHataWhatsNewDisplayVersion('2026.10.1-hata.13.0')).toBe('hata-13.0');
+		expect(getHataWhatsNewDisplayVersion('2026.10.1-lite.13.3')).toBe('lite-13.3');
 	});
 	test('the notice contains the single approved release page', () => {
 		const stories = getHataWhatsNewStories();
@@ -33,7 +37,7 @@ describe('approved release stories', () => {
 	test('the final page links to this fork’s release notes', () => {
 		const cards = HATA_WHATS_NEW.groups.flatMap(group => group.cards);
 		expect(cards.map(card => card.id)).toEqual(ids);
-		expect(cards[0].link).toEqual({ label: 'リリースノートを開く', url: 'https://github.com/tolehata/hataskey_lite/blob/master/HATA-CHANGELOG.md#hata-130' });
+		expect(cards[0].link).toEqual({ label: 'リリースノートを開く', url: 'https://github.com/tolehata/hataskey_lite/blob/master/HATA-CHANGELOG.md#lite-132b' });
 	});
 
 	test('release copy contains no implementation paths or internal storage and API terminology', () => {

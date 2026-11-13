@@ -5,10 +5,10 @@
 ## 概要
 
 - **ベースバージョン**: Misskey 2026.10.1（CherryPick ベース）
-- **最新バージョン**: [hata-13.0](./HATA-CHANGELOG.md#hata-130)
+- **最新バージョン**: [lite-13.2b](./HATA-CHANGELOG.md#lite-132b)
 - **チェンジログ**: [HATA-CHANGELOG.md](./HATA-CHANGELOG.md)
 - **元になったソフトウェア**: [Hataskey](https://github.com/tolehata/hataskey)
-- **Hataskeyからの移行**: [MIGRATION-FROM-HATASKEY.md](./MIGRATION-FROM-HATASKEY.md)（hata-13.0 から）
+- **Hataskeyからの移行**: [MIGRATION-FROM-HATASKEY.md](./MIGRATION-FROM-HATASKEY.md)（hata-13.0・hata-13.1 から）
 
 ## ベースプロジェクト
 
