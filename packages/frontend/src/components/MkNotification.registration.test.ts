@@ -28,8 +28,8 @@ describe('registration application standard notification', () => {
 	});
 
 	test('既存app本文の管理リンクを使い、新しい通知typeや操作を追加しない', () => {
-		expect(source).toContain('<MkA v-if="notification.link" :to="notification.link" :class="$style.appLink">');
-		expect(source).toContain("notification.type === 'app' || notification.type === 'hataFeed'");
+		expect(source).toContain(`<span v-else-if="notification.type === 'app'" :class="$style.text" data-notification-body>`);
+		expect(source).toContain('<MkA v-if="notification.link" :to="notification.link" :class="$style.appLink" data-notification-body-link>');
 		expect(iconElement![1]).not.toContain('header');
 		expect(iconElement![2]).not.toContain('<button');
 	});

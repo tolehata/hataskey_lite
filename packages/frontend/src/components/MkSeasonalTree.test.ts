@@ -2,7 +2,7 @@
  * SPDX-FileCopyrightText: Tolehata and hatasaba-project
  * SPDX-License-Identifier: AGPL-3.0-only
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, KeepAlive, nextTick, reactive, ref } from 'vue';
 import MkSeasonalTree from './MkSeasonalTree.vue';
 
@@ -33,6 +33,13 @@ function setHidden(hidden: boolean) {
 	Object.defineProperty(window.document, 'hidden', { configurable: true, value: hidden });
 	window.document.dispatchEvent(new Event('visibilitychange'));
 }
+
+// Vue arms a one-off devtools-hook timer when it first creates a renderer; do that before fake timers so only the tree's timers are counted.
+beforeAll(() => {
+	const warmUp = createApp({ render: () => null });
+	warmUp.mount(window.document.createElement('div'));
+	warmUp.unmount();
+});
 
 beforeEach(() => {
 	vi.useFakeTimers();

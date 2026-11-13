@@ -57,11 +57,11 @@ describe('Hataskey UIのリスト・アンテナ選択UI', () => {
 		expect(ui).toContain('<span>{{ copy.options }}</span>');
 	});
 
-	test('モバイル上部ナビはアカウントアイコンを中央に揃え、選択ピルを残り幅へ収める', () => {
+	test('モバイル上部ナビはアカウントアイコンを置かず、選択ピルを全幅へ収める', () => {
 		const ui = source('src/ui/simple.vue');
 		expect(ui).toContain('align-items:flex-start');
-		expect(ui).toContain('position:relative; z-index:1; margin-top:6px');
-		expect(ui).toContain('width:max-content; min-width:0; max-width:min(680px,calc(100% - 42px)); flex:0 1 auto');
+		expect(ui).toContain('width:max-content; min-width:0; max-width:min(680px,100%); flex:0 1 auto');
+		expect(ui).not.toContain('calc(100% - 42px)');
 		expect(ui).toContain('width:max-content; max-width:100%; min-width:0; box-sizing:border-box');
 		expect(ui).toContain('position:absolute; top:calc(100% + 7px); left:0; z-index:2');
 		expect(ui).toContain('width:100%; max-width:100%; box-sizing:border-box');
@@ -78,7 +78,7 @@ describe('Hataskey UIのリスト・アンテナ選択UI', () => {
 
 	test('リスト・アンテナ表示中もモバイル投稿ボタンを残す', () => {
 		const ui = source('src/ui/simple.vue');
-		expect(ui).toContain('v-if="!isPageView || isCollectionTimelinePage" :class="$style.sideBtn" data-cy-open-post-form');
+		expect(ui).toMatch(/<button v-if="!isPageView \|\| isCollectionTimelinePage" :class="\$style\.sideBtn"[^>]*data-cy-open-post-form/u);
 	});
 
 	test('Hataskey UIではページ側の重複ヘッダーを隠す', () => {
