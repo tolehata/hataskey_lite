@@ -15,7 +15,7 @@ Hataskeyで動いているサーバーを、データを引き継いだままHat
 
 ## 対象
 
-- 移行元: **Hataskey hata-13.0**（hata-12.9 もデータベースの形は同じなので移行できます）
+- 移行元: **Hataskey hata-13.0・hata-13.1**（hata-12.9 もデータベースの形は hata-13.0 と同じなので移行できます）
 - それ以外の版や、Hataskey・Hataskey Liteのどちらにも無いマイグレーションが適用済みのデータベースでは、移行は**何も変更せずに止まります**（下の「止まったとき」）。
 
 ## 移行で起きること
@@ -64,7 +64,7 @@ Hataskeyで動いているサーバーを、データを引き継いだままHat
 git describe --tags
 ```
 
-`hata-13.0` と表示されれば、そのまま進めます。古い版のときは、先にHataskeyを hata-13.0 に更新して、普段どおり起動・マイグレーションまで済ませてから移行してください。
+`hata-13.0` または `hata-13.1` と表示されれば、そのまま進めます。古い版のときは、先にHataskeyを hata-13.1 に更新して、普段どおり起動・マイグレーションまで済ませてから移行してください。
 
 ### 3. ソースをHataskey Liteに切り替える
 
@@ -81,7 +81,7 @@ git branch --set-upstream-to=origin/master master
 git submodule update --init --recursive
 ```
 
-- ⚠️HataskeyとHataskey Liteは、**git の履歴がつながっていません**。`git pull` では切り替えられません（`refusing to merge unrelated histories` で止まり、何も変わりません）。必ず上の `git checkout -B` を使ってください。
+- ⚠️切り替えに `git pull` は使わないでください。Hataskey Liteは hata-13.0 から分かれているため、`git pull` では統合が始まり、hata-13.1 や手を加えたソースでは衝突して途中で止まります。必ず上の `git checkout -B` を使ってください。
 - 最初の `git status` で変更が出る場合は、先に退避してください（`git stash` など）。退避しないと切り替えが止まります。
 - `compose.yml`・`.config/`・`files/`・`db/`・`redis/` は git の管理外なので、切り替えてもそのまま残ります。
 - SSHで取得している場合は、URLを `git@github.com:tolehata/hataskey_lite.git` にします。
@@ -170,7 +170,7 @@ Redisに残っている通知のうち、Hataskey Liteに無い機能の通知�
 hataskey Lite: hata-13.0 にも Lite にも無いマイグレーションが適用済みのため、移行を中止しました（何も変更していません）。
 ```
 
-メッセージの最後に、知らないマイグレーションの名前が並びます。下の「Hataskeyに戻すとき」の手順でソースだけHataskeyに戻し（データベースの復元は要りません）、hata-13.0 に更新してから、もう一度移行してください。
+メッセージの最後に、知らないマイグレーションの名前が並びます。下の「Hataskeyに戻すとき」の手順でソースだけHataskeyに戻し（データベースの復元は要りません）、hata-13.1 に更新してから、もう一度移行してください。
 
 ## Hataskeyに戻すとき
 
@@ -184,6 +184,8 @@ git branch --set-upstream-to=origin/master master
 git submodule update --init --recursive
 docker compose build web
 ```
+
+移行元が hata-13.1 だった場合は、`hata-13.0` を `hata-13.1` に読み替えてください。
 
 データベースを作り直してから復元します（`web` を止めておかないと作り直せません）。
 
