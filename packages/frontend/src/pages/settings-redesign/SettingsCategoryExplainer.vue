@@ -2,8 +2,7 @@
 
 <template>
 <div v-if="caption" ref="root" :class="$style.root" :data-compact="compact" :data-motion-enabled="motionEnabled" :data-animation-visible="animationVisible" :data-category-explainer="categoryId">
-	<svg :class="$style.scene" viewBox="0 0 220 112" aria-hidden="true" focusable="false">
-		<foreignObject width="220" height="112">
+	<SettingsIllustrationFrame :class="$style.scene" :width="220" :height="112">
 			<div :class="$style.canvas" :data-scene="categoryId">
 				<div v-if="categoryId === 'profile'" :class="$style.center">
 					<span :class="$style.avatar"></span>
@@ -35,14 +34,14 @@
 				<div v-else-if="categoryId === 'data'" :class="$style.center"><i class="ti ti-arrow-down" :class="$style.download"></i><span :class="$style.package"><i class="ti ti-package"></i></span><i class="ti ti-arrow-up" :class="$style.export"></i></div>
 				<div v-else-if="categoryId === 'advanced'" :class="$style.sliders"><span v-for="index in 3" :key="index" :class="$style.slider"><span :class="$style.sliderTrack"></span><span :class="$style.sliderKnob" :style="{ '--slider-index': index - 1 }"></span></span></div>
 			</div>
-		</foreignObject>
-	</svg>
+	</SettingsIllustrationFrame>
 	<div :class="$style.text"><span v-if="!compact" :class="$style.eyebrow">{{ copy.categoryExplainerHeading }}</span><span :class="$style.caption">{{ caption }}</span></div>
 </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import SettingsIllustrationFrame from './SettingsIllustrationFrame.vue';
 import { i18n } from '@/i18n.js';
 
 const props = withDefaults(defineProps<{

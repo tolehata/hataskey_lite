@@ -3,9 +3,9 @@
 <template>
 <div ref="root" :class="$style.root" :data-settings-section-explainer="sectionId" :data-motion-enabled="motionEnabled" :data-animation-visible="animationVisible">
 	<div :class="$style.content">
-		<svg :class="$style.scene" viewBox="0 0 120 68" aria-hidden="true" focusable="false">
-			<foreignObject width="120" height="68"><div :class="$style.canvas" :data-settings-explanation-scene="sceneId"><Scene/></div></foreignObject>
-		</svg>
+		<SettingsIllustrationFrame :class="$style.scene" :width="120" :height="68">
+			<div :class="$style.canvas" :data-settings-explanation-scene="sceneId"><Scene/></div>
+		</SettingsIllustrationFrame>
 		<p :class="$style.caption">{{ caption }}</p>
 	</div>
 </div>
@@ -13,6 +13,7 @@
 
 <script setup lang="ts">
 import { computed, createVNode, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
+import SettingsIllustrationFrame from './SettingsIllustrationFrame.vue';
 import { sectionExplanationCaption, sectionExplanationScenes } from './settings-section-explanations.js';
 import type { Component, VNode, VNodeChild } from 'vue';
 import type { SettingsBentoSectionId } from './settings-bento-catalog.js';

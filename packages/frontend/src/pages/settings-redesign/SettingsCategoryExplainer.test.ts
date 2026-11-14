@@ -44,8 +44,8 @@ describe('settings category explanations', () => {
 			expect(scene?.childElementCount).toBe(1);
 			expect(scene?.firstElementChild?.childElementCount).toBeGreaterThan(0);
 			expect(container.textContent).toContain(`${categoryId} caption`);
-			expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-			expect(container.querySelector('svg')?.getAttribute('focusable')).toBe('false');
+			expect(container.querySelector('[data-settings-illustration]')?.getAttribute('aria-hidden')).toBe('true');
+			expect(container.querySelector('foreignObject')).toBeNull();
 			expect(container.querySelector('button, input, a')).toBeNull();
 		}
 	});

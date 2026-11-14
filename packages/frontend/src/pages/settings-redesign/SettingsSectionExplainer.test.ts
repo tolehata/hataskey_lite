@@ -69,8 +69,8 @@ describe('settings section explanations', () => {
 			expect(scene?.childElementCount, sectionId).toBe(1);
 			expect(scene?.firstElementChild?.childElementCount, sectionId).toBeGreaterThan(0);
 			expect(container.textContent, sectionId).toContain(`${sectionId.replace('.section', '.')}: ${sceneId}`);
-			expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-			expect(container.querySelector('svg')?.getAttribute('focusable')).toBe('false');
+			expect(container.querySelector('[data-settings-illustration]')?.getAttribute('aria-hidden')).toBe('true');
+			expect(container.querySelector('foreignObject')).toBeNull();
 			expect(container.querySelector('button, input, a')).toBeNull();
 		}
 	});
