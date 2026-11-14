@@ -20,6 +20,7 @@ updateI18n(locales['en-US']);
 vi.stubGlobal('WebSocket', class WebSocket extends EventTarget { static CLOSING = 2; });
 
 export const preferState: Record<string, unknown> = {
+	autoplayEmbededPlayerOfUrlPreview: true,
 
 	// なんかtestがうまいこと動かないのでここに書く
 	dataSaver: {
@@ -33,7 +34,7 @@ export const preferState: Record<string, unknown> = {
 	emojiStyle: '',
 };
 
-export let preferReactive: Record<string, Ref<unknown>> = {};
+export const preferReactive: Record<string, Ref<unknown>> = {};
 
 for (const key in preferState) {
 	if (preferState[key] !== undefined) {
@@ -43,7 +44,6 @@ for (const key in preferState) {
 
 // XXX: store somehow becomes undefined in vitest?
 vi.mock('@/preferences.js', () => {
-
 	return {
 		prefer: {
 			s: preferState,

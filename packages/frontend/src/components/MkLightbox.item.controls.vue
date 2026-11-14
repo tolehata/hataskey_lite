@@ -31,7 +31,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<MkMediaRange
 			v-model="volume"
 			:label="i18n.ts.volume"
-			:class="$style.volumeSeekbar"
 		/>
 		<button class="_button" :class="$style.controlButton" :aria-label="i18n.ts.settings" @click="showMenu">
 			<i class="ti ti-settings"></i>

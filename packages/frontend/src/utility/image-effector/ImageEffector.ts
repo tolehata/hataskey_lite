@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import QRCodeStyling from 'qr-code-styling';
+import { qrOptions, qrcodeImageBitmap } from '@/utility/qr-code.js';
+import { fetchAsDataUri } from '@/utility/fetch-as-data-uri.js';
 import { url, host } from '@@/js/config.js';
 import { getProxiedImageUrl } from '../media-proxy.js';
 import { initShaderProgram } from '../webgl.js';
@@ -490,45 +491,25 @@ async function createTextureFromText(gl: WebGL2RenderingContext, text: string | 
 async function createTextureFromQr(gl: WebGL2RenderingContext, options: { data: string | null }, resolution = 512): Promise<{ texture: WebGLTexture, width: number, height: number } | null> {
 	const $i = ensureSignin();
 
-	const qrCodeInstance = new QRCodeStyling({
-		width: resolution,
-		height: resolution,
-		margin: 42,
-		type: 'canvas',
-		data: options.data == null || options.data === '' ? `${url}/users/${$i.id}` : options.data,
-		image: $i.avatarUrl,
-		qrOptions: {
-			typeNumber: 0,
-			mode: 'Byte',
-			errorCorrectionLevel: 'H',
-		},
-		imageOptions: {
-			hideBackgroundDots: true,
-			imageSize: 0.3,
-			margin: 16,
-			crossOrigin: 'anonymous',
-		},
-		dotsOptions: {
-			type: 'dots',
-		},
-		cornersDotOptions: {
-			type: 'dot',
-		},
-		cornersSquareOptions: {
-			type: 'extra-rounded',
-		},
+	const avatarDataUri = $i.avatarUrl ? await fetchAsDataUri($i.avatarUrl).catch(() => undefined) : undefined;
+	const image = await qrcodeImageBitmap(options.data == null || options.data === '' ? `${url}/users/${$i.id}` : options.data, {
+		...qrOptions,
+		size: resolution,
+		margin: 3,
+		color: '#000',
+		background: '#fff',
+		logo: avatarDataUri ? { imageUrl: avatarDataUri, size: 0.25, margin: 16 } : undefined,
 	});
-
-	const blob = await qrCodeInstance.getRawData('png') as Blob | null;
-	if (blob == null) return null;
-
-	const image = await window.createImageBitmap(blob);
 
 	const texture = createTexture(gl);
 	gl.activeTexture(gl.TEXTURE0);
 	gl.bindTexture(gl.TEXTURE_2D, texture);
-	gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, resolution, resolution, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
-	gl.bindTexture(gl.TEXTURE_2D, null);
+	try {
+		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, resolution, resolution, 0, gl.RGBA, gl.UNSIGNED_BYTE, image);
+	} finally {
+		image.close();
+		gl.bindTexture(gl.TEXTURE_2D, null);
+	}
 
 	return {
 		texture,
