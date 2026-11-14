@@ -3,18 +3,21 @@ import fkill from 'fkill';
 import Fastify from 'fastify';
 import { NestFactory } from '@nestjs/core';
 import { INestApplicationContext } from '@nestjs/common';
-import { MainModule } from '@/MainModule.js';
-import { ServerService } from '@/server/ServerService.js';
-import { loadConfig } from '@/config.js';
-import { NestLogger } from '@/NestLogger.js';
+import type { ServerService as ServerServiceType } from '@/server/ServerService.js';
 
+// This harness can replace schemas and terminate a process on the test port.
+// Require the caller to select the test environment before initializing Nest.
+if (process.env.NODE_ENV !== 'test') throw new Error('The E2E server requires NODE_ENV=test.');
+if (process.env.CHERRYPICK_CONFIG_YML) throw new Error('The E2E server requires the dedicated .config/test.yml.');
+const { loadConfig } = await import('@/config.js');
 const config = loadConfig();
+const { MainModule } = await import('@/MainModule.js');
+const { ServerService } = await import('@/server/ServerService.js');
+const { NestLogger } = await import('@/NestLogger.js');
 const originEnv = JSON.stringify(process.env);
 
-process.env.NODE_ENV = 'test';
-
 let app: INestApplicationContext;
-let serverService: ServerService;
+let serverService: ServerServiceType;
 
 /**
  * テスト用のサーバインスタンスを起動する

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import { parseAst } from 'vite';
+import { parseAst } from 'rollup/parseAst';
 import * as estreeWalker from 'estree-walker';
 import { assertNever, assertType } from '../utils.js';
 import type { AstNode, ProgramNode } from 'rollup';
@@ -354,7 +354,7 @@ function isAwaitFetchLocaleThenJson(awaitNode: Node): boolean {
 
 	const fetchCall = thenFunction.object;
 	if (fetchCall.type !== 'CallExpression') return false;
-	if (fetchCall.arguments.length !== 1) return false;
+	if (fetchCall.arguments.length !== 1 && fetchCall.arguments.length !== 2) return false;
 
 	// `/assets/locales/${d}.${x}.json`
 	const assetLocaleTemplate = fetchCall.arguments[0];

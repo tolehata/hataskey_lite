@@ -1,13 +1,13 @@
 {
 	"name": "hataskey-hata",
 	"version": "2026.10.1-lite.13.2b",
-	"basedMisskeyVersion": "2026.10.1",
-	"codename": "2026.10",
+	"basedMisskeyVersion": "2026.11.0",
+	"codename": "2026.11",
 	"repository": {
 		"type": "git",
 		"url": "https://home.tolehata.net/changelog"
 	},
-	"packageManager": "pnpm@12.14.0",
+	"packageManager": "pnpm@12.17.0",
 	"workspaces": [
 		"packages/frontend-shared",
 		"packages/frontend",
@@ -26,14 +26,14 @@
 		"build": "pnpm build-pre && pnpm -r build && pnpm build-assets",
 		"build-storybook": "pnpm --filter frontend build-storybook",
 		"build-cherrypick-js-with-types": "pnpm build-pre && pnpm --filter backend... --filter=!cherrypick-js build && pnpm --filter backend generate-api-json --no-build && ncp packages/backend/built/api.json packages/cherrypick-js/generator/api.json && pnpm --filter cherrypick-js update-autogen-code && pnpm --filter cherrypick-js build && pnpm --filter cherrypick-js api",
-		"start": "pnpm check:connect && cd packages/backend && node ./built/boot/entry.js",
+		"start": "node scripts/start.mjs",
 		"start:test": "ncp ./.github/cherrypick/test.yml ./.config/test.yml && cd packages/backend && cross-env NODE_ENV=test node ./built/boot/entry.js",
 		"cli": "cd packages/backend && pnpm cli",
 		"init": "pnpm migrate",
 		"migrate": "cd packages/backend && pnpm migrate",
 		"revert": "cd packages/backend && pnpm revert",
 		"check:connect": "cd packages/backend && pnpm check:connect",
-		"migrateandstart": "pnpm migrate && pnpm start",
+		"migrateandstart": "node scripts/start.mjs --migrate",
 		"watch": "pnpm dev",
 		"dev": "node scripts/dev.mjs",
 		"lint": "pnpm -r lint",
@@ -56,7 +56,7 @@
 	"dependencies": {
 		"cssnano": "7.1.1",
 		"esbuild": "0.28.2",
-		"execa": "10.1.1",
+		"execa": "10.2.1",
 		"fast-glob": "3.3.3",
 		"glob": "13.0.6",
 		"ignore-walk": "9.0.0",
@@ -69,13 +69,13 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.3.1",
 		"@misskey-dev/eslint-plugin": "2.1.0",
-		"@types/node": "26.6.5",
-		"@typescript-eslint/eslint-plugin": "8.71.2",
-		"@typescript-eslint/parser": "8.71.2",
+		"@types/node": "26.6.6",
+		"@typescript-eslint/eslint-plugin": "8.72.1",
+		"@typescript-eslint/parser": "8.72.1",
 		"cross-env": "10.1.0",
 		"cypress": "15.4.0",
 		"eslint": "9.39.5",
-		"globals": "17.13.0",
+		"globals": "17.14.0",
 		"ncp": "2.0.0",
 		"start-server-and-test": "3.0.13"
 	}
