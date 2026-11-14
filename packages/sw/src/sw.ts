@@ -11,6 +11,7 @@ import type { Locale } from '../../../locales/index.js';
 import { createEmptyNotification, createNotification } from '@/scripts/create-notification.js';
 import { swLang } from '@/scripts/lang.js';
 import * as swos from '@/scripts/operations.js';
+import { registerStaticRoutes } from '@/scripts/install-routing.js';
 
 async function closeReadNotifications(userId: string, ids: readonly string[]): Promise<void> {
 	if (ids.length === 0) return;
@@ -26,6 +27,7 @@ async function markNotificationRead(userId: string, id: string): Promise<void> {
 }
 
 globalThis.addEventListener('install', (ev) => {
+	registerStaticRoutes(ev);
 	// 旗鯖fork: 新しいSWを即座に有効化する(待機フェーズをスキップ)。
 	//   これにより、オフライン画面など SW 由来の変更を既存ユーザーにも強制的に反映する。
 	//   activate 側の clients.claim() と合わせて、次回読み込み時に新SWが全クライアントを掌握する。
@@ -45,7 +47,12 @@ globalThis.addEventListener('activate', ev => {
 });
 
 async function offlineContentHTML() {
-	const i18n = await (swLang.i18n ?? swLang.fetchLocale()) as Partial<I18n<Locale>>;
+	let i18n: Partial<I18n<Locale>>;
+	try {
+		i18n = await (swLang.i18n ?? swLang.fetchLocale()) as Partial<I18n<Locale>>;
+	} catch {
+		i18n = {};
+	}
 	const messages = {
 		title: i18n.ts?._offlineScreen.title ?? 'Offline - Could not connect to server',
 		header: i18n.ts?._offlineScreen.header ?? 'Could not connect to server',
