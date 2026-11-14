@@ -9,6 +9,7 @@ import WidgetAiscript from './WidgetAiscript.vue';
 
 const state = vi.hoisted(() => ({
 	alert: vi.fn(),
+	aborts: [] as ReturnType<typeof vi.fn>[],
 	parseError: null as Error | null,
 	execError: null as Error | null,
 	runtimeError: null as Error | null,
@@ -23,8 +24,10 @@ vi.mock('@syuilo/aiscript', () => ({
 		}
 	},
 	Interpreter: class {
+		abort = vi.fn();
 		constructor(_env: unknown, options: typeof state.lastOptions) {
 			state.lastOptions = options;
+			state.aborts.push(this.abort);
 		}
 		async exec() {
 			if (state.execError) throw state.execError;
@@ -49,21 +52,24 @@ vi.mock('@/components/MkContainer.vue', async () => {
 
 let container: HTMLElement;
 let app: ReturnType<typeof createApp>;
+let mounted = false;
 
 beforeEach(() => {
 	state.alert.mockReset();
+	state.aborts = [];
 	state.parseError = null;
 	state.execError = null;
 	state.runtimeError = null;
 	state.lastOptions = null;
-	container = document.createElement('div');
-	document.body.append(container);
+	container = window.document.createElement('div');
+	window.document.body.append(container);
 	app = createApp(defineComponent({ setup: () => () => h(WidgetAiscript) }));
 	app.mount(container);
+	mounted = true;
 });
 
 afterEach(() => {
-	app.unmount();
+	if (mounted) app.unmount();
 	container.remove();
 });
 
@@ -75,6 +81,17 @@ async function run() {
 }
 
 describe('AiScript Widget errors', () => {
+	test('stops the previous run before rerunning and stops the active run on unmount', async () => {
+		await run();
+		const firstAbort = state.aborts[0];
+		await run();
+		expect(firstAbort).toHaveBeenCalledOnce();
+		expect(state.aborts[1]).not.toHaveBeenCalled();
+		app.unmount();
+		mounted = false;
+		expect(state.aborts[1]).toHaveBeenCalledOnce();
+	});
+
 	test('asynchronous interpreter errors appear in the log and alert', async () => {
 		state.runtimeError = new Error('async failure');
 		await run();
