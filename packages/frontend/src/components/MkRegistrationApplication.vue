@@ -161,11 +161,14 @@ import MkInfo from '@/components/MkInfo.vue';
 import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
 import * as os from '@/os.js';
+import { useScopedPopupTheme } from '@/utility/scoped-popup-theme.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { fetchInstance, instance } from '@/instance.js';
 import MkHatakyuIllustration from '@/components/MkHatakyuIllustration.vue';
 import { useHatakyuBranding } from '@/utility/hatakyu-assets.js';
 import { i18n } from '@/i18n.js';
+
+const popup = useScopedPopupTheme();
 
 const copy = i18n.ts._hata._registrationApplications._application;
 const flow = i18n.ts._hata._registrationApplications._flow;
@@ -399,28 +402,28 @@ async function onSubmit(): Promise<void> {
 			let refreshed = false;
 			await fetchInstance(true).then(() => { refreshed = true; }).catch(() => { /* Keep the stale form blocked if the refresh fails. */ });
 			if (!disposed) {
-				os.alert({ type: 'info', text: i18n.ts._hata._registrationApplications.registrationModeChanged });
+				os.alert({ type: 'info', text: i18n.ts._hata._registrationApplications.registrationModeChanged }, popup);
 				if (refreshed) emit('back');
 			}
 		} else if (code === 'ADDITIONAL_CONTACTS_REQUIRED') {
-			os.alert({ type: 'error', text: copy.contactsRequiredHint });
+			os.alert({ type: 'error', text: copy.contactsRequiredHint }, popup);
 		} else if (code === 'USERNAME_ALREADY_EXISTS') {
 			usernameState.value = 'unavailable';
-			os.alert({ type: 'error', text: copy.usernameUnavailableAlert });
+			os.alert({ type: 'error', text: copy.usernameUnavailableAlert }, popup);
 		} else if (code === 'EMAIL_ALREADY_EXISTS') {
 			// 旗鯖fork: メアド重複時はフィールド下にも赤字表示し、モーダルでも通知
 			emailUnavailable.value = true;
-			os.alert({ type: 'error', text: copy.emailUnavailable });
+			os.alert({ type: 'error', text: copy.emailUnavailable }, popup);
 		} else if (code === 'INVALID_EMAIL') {
-			os.alert({ type: 'error', text: copy.invalidEmail });
+			os.alert({ type: 'error', text: copy.invalidEmail }, popup);
 		} else if (code === 'CAPTCHA_FAILED') {
-			os.alert({ type: 'error', text: copy.captchaFailed });
+			os.alert({ type: 'error', text: copy.captchaFailed }, popup);
 		} else if (code === 'RATE_LIMIT_EXCEEDED') {
-			os.alert({ type: 'error', text: copy.rateLimitExceeded });
+			os.alert({ type: 'error', text: copy.rateLimitExceeded }, popup);
 		} else if (code === 'UNKNOWN_API_ENDPOINT') {
-			os.alert({ type: 'error', text: copy.unknownApiEndpoint });
+			os.alert({ type: 'error', text: copy.unknownApiEndpoint }, popup);
 		} else {
-			os.alert({ type: 'error', text: `${i18n.ts.somethingHappened} (${code || 'unknown'})` });
+			os.alert({ type: 'error', text: `${i18n.ts.somethingHappened} (${code || 'unknown'})` }, popup);
 		}
 		return;
 	}

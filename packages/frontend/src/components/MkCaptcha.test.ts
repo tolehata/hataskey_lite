@@ -2,10 +2,12 @@
  * SPDX-FileCopyrightText: Tolehata and hatasaba-project
  * SPDX-License-Identifier: AGPL-3.0-only
  */
-import { createApp, h, nextTick, reactive } from 'vue';
+import { createApp, h, nextTick, reactive, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Captcha, CaptchaProvider } from './MkCaptcha.vue';
 import MkCaptcha from './MkCaptcha.vue';
+import type { Ref } from 'vue';
+import { SCOPED_POPUP_THEME } from '@/utility/scoped-popup-theme-context.js';
 
 vi.mock('@/store.js', () => ({ store: { s: { darkMode: false } } }));
 vi.mock('@/i18n.js', () => ({ i18n: { ts: { retry: 'Retry', _captcha: { _error: { _requestFailed: { title: 'CAPTCHA failed', text: 'Check settings' } } } } } }));
@@ -13,10 +15,11 @@ const dispose: (() => void)[] = [];
 
 async function settle() { await nextTick(); await nextTick(); }
 
-async function mount(provider: CaptchaProvider = 'recaptcha', sitekey: string | null = 'configured-key') {
+async function mount(provider: CaptchaProvider = 'recaptcha', sitekey: string | null = 'configured-key', dark?: Ref<boolean>) {
 	const props = reactive({ provider, sitekey, instanceUrl: 'https://captcha.example.test' });
 	const updated = vi.fn();
 	const app = createApp({ render: () => h(MkCaptcha, { ...props, 'onUpdate:modelValue': updated }) });
+	if (dark) app.provide(SCOPED_POPUP_THEME, { dark, launch: () => ({ dispose: () => {} }) });
 	app.component('MkEllipsis', { render: () => h('span', '...') });
 	const container = window.document.createElement('div');
 	window.document.body.append(container);
@@ -77,14 +80,36 @@ describe('configured CAPTCHA providers', () => {
 		vi.stubGlobal(provider === 'recaptcha' ? 'grecaptcha' : provider, mock);
 		await vi.advanceTimersByTimeAsync(50);
 		expect(mock.render).toHaveBeenCalledTimes(1);
-		const options = mock.render.mock.calls[0][1] as { sitekey: string; callback: (token: string) => void; 'expired-callback': () => void };
+		const options = mock.render.mock.calls[0][1] as { sitekey: string; theme: string; callback: (token: string) => void; 'expired-callback': () => void };
 		expect(options.sitekey).toBe('configured-key');
+		expect(options.theme).toBe('light');
 		options.callback('provider-issued-token');
 		expect(updated).toHaveBeenLastCalledWith('provider-issued-token');
 		options['expired-callback']();
 		expect(updated).toHaveBeenLastCalledWith(null);
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(mock.render).toHaveBeenCalledTimes(1);
+	});
+
+	test.each(['recaptcha', 'hcaptcha', 'turnstile'] as const)('%s uses the local mode at creation and keeps the answer across a clock boundary', async provider => {
+		const dark = ref(true);
+		const mock = api();
+		vi.stubGlobal(provider === 'recaptcha' ? 'grecaptcha' : provider, mock);
+		const view = await mount(provider, 'configured-key', dark);
+		const options = mock.render.mock.calls[0][1] as { theme: string; callback: (token: string) => void };
+		expect(options.theme).toBe('dark');
+		options.callback('retained-answer');
+		view.updated.mockClear();
+		dark.value = false;
+		await settle();
+		expect(mock.render).toHaveBeenCalledTimes(1);
+		expect(mock.remove).not.toHaveBeenCalled();
+		expect(mock.reset).not.toHaveBeenCalled();
+		expect(view.updated).not.toHaveBeenCalled();
+		view.props.sitekey = 'new-key';
+		await settle();
+		expect(mock.render).toHaveBeenCalledTimes(2);
+		expect(mock.render.mock.calls[1][1].theme).toBe('light');
 	});
 
 	test('script failure exposes retry and replaces only the failed script', async () => {

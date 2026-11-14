@@ -63,6 +63,7 @@ import { host as configHost } from '@@/js/config.js';
 import type { OpenOnRemoteOptions } from '@/utility/please-login.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
+import { useScopedPopupTheme } from '@/utility/scoped-popup-theme.js';
 import MkHatakyuIllustration from '@/components/MkHatakyuIllustration.vue';
 import { useHatakyuBranding } from '@/utility/hatakyu-assets.js';
 import { prefer } from '@/preferences.js';
@@ -70,6 +71,8 @@ import { prefer } from '@/preferences.js';
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
+
+const popup = useScopedPopupTheme();
 
 const props = withDefaults(defineProps<{
 	message?: string,
@@ -128,7 +131,7 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 	const { canceled, result: hostTemp } = await os.inputText({
 		title: i18n.ts.inputHostName,
 		placeholder: 'cherrypick.example.com',
-	});
+	}, popup);
 
 	if (canceled) return;
 
@@ -141,7 +144,7 @@ async function specifyHostAndOpenRemote(options: OpenOnRemoteOptions): Promise<v
 			type: 'error',
 			title: i18n.ts.invalidValue,
 			text: i18n.ts.tryAgain,
-		});
+		}, popup);
 		return;
 	}
 	openRemote(options, targetHost);

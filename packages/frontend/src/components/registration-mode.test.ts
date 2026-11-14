@@ -42,6 +42,7 @@ vi.mock('@/i.js', async () => {
 });
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
 vi.mock('@/os.js', () => ({ confirm: mocks.confirm, alert: mocks.alert, apiWithDialog: mocks.update }));
+vi.mock('@/utility/scoped-popup-theme.js', () => ({ useScopedPopupTheme: () => undefined }));
 vi.mock('@/instance.js', async () => {
 	const { reactive } = await import('vue');
 	return { instance: reactive<MockMeta>({

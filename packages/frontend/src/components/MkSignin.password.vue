@@ -70,13 +70,15 @@ import * as Misskey from 'cherrypick-js';
 
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
-import * as os from '@/os.js';
+import { useScopedPopupTheme } from '@/utility/scoped-popup-theme.js';
 import { prefer } from '@/preferences.js';
 import { getStaticImageUrl } from '@/utility/media-proxy.js';
 
 import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
+
+const popup = useScopedPopupTheme();
 
 const props = defineProps<{
 	user: Misskey.entities.UserDetailed;
@@ -124,7 +126,7 @@ const url = computed(() => {
 });
 
 function resetPassword(): void {
-	const { dispose } = os.popup(defineAsyncComponent(() => import('@/components/MkForgotPassword.vue')), {}, {
+	const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkForgotPassword.vue')), {}, {
 		closed: () => dispose(),
 	});
 }

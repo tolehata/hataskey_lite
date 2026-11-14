@@ -9,7 +9,8 @@
 import { defineAsyncComponent, ref } from 'vue';
 import type { Directive } from 'vue';
 import { isTouchUsing } from '@/utility/touch.js';
-import { popup, alert } from '@/os.js';
+import { alert } from '@/os.js';
+import { scopedPopupForElement } from '@/utility/scoped-popup-theme.js';
 
 type TooltipDirectiveState = {
 	text: string | null | undefined;
@@ -55,7 +56,7 @@ export const tooltipDirective = {
 				alert({
 					type: 'info',
 					text,
-				});
+				}, scopedPopupForElement(el));
 				return false;
 			}, { signal: state.abortController.signal });
 		}
@@ -66,7 +67,7 @@ export const tooltipDirective = {
 			if (state.text == null) return;
 
 			const showing = ref(true);
-			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkTooltip.vue')), {
+			const { dispose } = scopedPopupForElement(el)(defineAsyncComponent(() => import('@/components/MkTooltip.vue')), {
 				showing,
 				text: state.text,
 				asMfm: binding.modifiers.mfm,

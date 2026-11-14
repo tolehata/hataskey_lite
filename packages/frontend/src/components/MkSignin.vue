@@ -76,12 +76,15 @@ import { misskeyApi } from '@/utility/misskey-api.js';
 import { showSuspendedDialog } from '@/utility/show-suspended-dialog.js';
 import { i18n } from '@/i18n.js';
 import * as os from '@/os.js';
+import { useScopedPopupTheme } from '@/utility/scoped-popup-theme.js';
 
 import XInput from '@/components/MkSignin.input.vue';
 import XPassword from '@/components/MkSignin.password.vue';
 import XTotp from '@/components/MkSignin.totp.vue';
 import XPasskey from '@/components/MkSignin.passkey.vue';
 import { login } from '@/accounts.js';
+
+const popup = useScopedPopupTheme();
 
 const emit = defineEmits<{
 	(ev: 'login', v: Misskey.entities.SigninFlowResponse & { finished: true }): void;
@@ -194,7 +197,7 @@ async function onPasswordSubmitted(pw: PwResponse) {
 			type: 'error',
 			title: i18n.ts.noSuchUser,
 			text: i18n.ts.signinFailed,
-		});
+		}, popup);
 		waiting.value = false;
 		return;
 	} else {
@@ -218,7 +221,7 @@ async function onTotpSubmitted(token: string) {
 			type: 'error',
 			title: i18n.ts.noSuchUser,
 			text: i18n.ts.signinFailed,
-		});
+		}, popup);
 		waiting.value = false;
 		return;
 	} else {
@@ -307,7 +310,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.noSuchUser,
-			});
+			}, popup);
 			break;
 		}
 		case '932c904e-9460-45b7-9ce6-7ed33be7eb2c': {
@@ -315,11 +318,11 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.incorrectPassword,
-			});
+			}, popup);
 			break;
 		}
 		case 'e03a5f46-d309-4865-9b69-56282d94e1eb': {
-			showSuspendedDialog();
+			showSuspendedDialog(popup);
 			break;
 		}
 		case '22d05606-fbcf-421a-a2db-b32610dcfd1b': {
@@ -327,7 +330,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.rateLimitExceeded,
-			});
+			}, popup);
 			break;
 		}
 		case 'cdf1235b-ac71-46d4-a3a6-84ccce48df6f': {
@@ -335,7 +338,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.incorrectTotp,
-			});
+			}, popup);
 			break;
 		}
 		case '36b96a7d-b547-412d-aeed-2d611cdc8cdc': {
@@ -343,7 +346,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.unknownWebAuthnKey,
-			});
+			}, popup);
 			break;
 		}
 		case '93b86c4b-72f9-40eb-9815-798928603d1e': {
@@ -351,7 +354,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.passkeyVerificationFailed,
-			});
+			}, popup);
 			break;
 		}
 		case 'b18c89a7-5b5e-4cec-bb5b-0419f332d430': {
@@ -359,7 +362,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.passkeyVerificationFailed,
-			});
+			}, popup);
 			break;
 		}
 		case '2d84773e-f7b7-4d0b-8f72-bb69b584c912': {
@@ -367,7 +370,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: i18n.ts.passkeyVerificationSucceededButPasswordlessLoginDisabled,
-			});
+			}, popup);
 			break;
 		}
 		default: {
@@ -376,7 +379,7 @@ function onSigninApiError(err?: any): void {
 				type: 'error',
 				title: i18n.ts.loginFailed,
 				text: JSON.stringify(err),
-			});
+			}, popup);
 		}
 	}
 

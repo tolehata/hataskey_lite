@@ -45,8 +45,11 @@ import MkButton from '@/components/MkButton.vue';
 import MkInput from '@/components/MkInput.vue';
 import MkInfo from '@/components/MkInfo.vue';
 import * as os from '@/os.js';
+import { useScopedPopupTheme } from '@/utility/scoped-popup-theme.js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
+
+const popup = useScopedPopupTheme();
 
 const emit = defineEmits<{
 	(ev: 'done'): void;
@@ -64,7 +67,7 @@ async function onSubmit() {
 	await os.apiWithDialog('request-reset-password', {
 		username: username.value,
 		email: email.value,
-	});
+	}, undefined, undefined, { launch: popup });
 	emit('done');
 	dialog.value?.close();
 }

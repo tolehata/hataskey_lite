@@ -6,10 +6,10 @@
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 
-export function showSuspendedDialog() {
+export function showSuspendedDialog(launch: typeof os.popup = os.popup) {
 	return os.alert({
 		type: 'error',
 		title: i18n.ts.yourAccountSuspendedTitle,
 		text: i18n.ts.yourAccountSuspendedDescription,
-	});
+	}, launch);
 }

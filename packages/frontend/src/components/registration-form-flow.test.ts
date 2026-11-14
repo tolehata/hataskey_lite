@@ -13,6 +13,7 @@ import Signup from './MkSignupDialog.form.vue';
 const mocks = vi.hoisted(() => ({ api: vi.fn(), alert: vi.fn(), fetch: vi.fn(), login: vi.fn() }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
 vi.mock('@/os.js', () => ({ alert: mocks.alert }));
+vi.mock('@/utility/scoped-popup-theme.js', () => ({ useScopedPopupTheme: () => undefined }));
 vi.mock('@/accounts.js', () => ({ login: mocks.login }));
 vi.mock('@@/js/config.js', () => ({ host: 'example.test', apiUrl: '/api' }));
 vi.mock('@/instance.js', async () => {
@@ -332,6 +333,6 @@ describe('招待登録の入力・最終確認', () => {
 	});
 	test('メール確認待ち経路とautoSetログイン経路を維持する', async () => {
 		const signup = vi.fn(); const pending = vi.fn(); const item = mount(Signup, { agreementsAccepted: true, autoSet: true, onSignup: signup, onSignupEmailPending: pending }); fill(item.state); item.state.reviewInput(); await item.state.onSubmit(); expect(signup).toHaveBeenCalledWith({ token: 'test-token' }); expect(mocks.login).toHaveBeenCalledWith('test-token'); expect(pending).not.toHaveBeenCalled();
-		instance.emailRequiredForSignup = true; await flush(); fill(item.state); item.state.reviewInput(); await item.state.onSubmit(); expect(pending).toHaveBeenCalledOnce(); expect(mocks.alert).toHaveBeenCalledWith(expect.objectContaining({ text: 'member@example.test' }));
+		instance.emailRequiredForSignup = true; await flush(); fill(item.state); item.state.reviewInput(); await item.state.onSubmit(); expect(pending).toHaveBeenCalledOnce(); expect(mocks.alert).toHaveBeenCalledWith(expect.objectContaining({ text: 'member@example.test' }), undefined);
 	});
 });

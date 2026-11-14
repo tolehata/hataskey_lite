@@ -14,10 +14,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div v-if="props.provider == 'mcaptcha'">
 		<div ref="mcaptchaEl" class="m-captcha-style"></div>
 	</div>
-	<div v-else-if="props.provider == 'testcaptcha'" style="background: #eee; border: solid 1px #888; padding: 8px; color: #000; max-width: 320px; display: flex; gap: 10px; align-items: center; box-shadow: 2px 2px 6px #0004; border-radius: 4px;">
+	<div v-else-if="props.provider == 'testcaptcha'" style="background: var(--MI_THEME-panel); border: solid 1px var(--MI_THEME-divider); padding: 8px; color: var(--MI_THEME-fg); max-width: 320px; display: flex; gap: 10px; align-items: center; box-shadow: 2px 2px 6px var(--MI_THEME-shadow); border-radius: 4px;">
 		<img src="/client-assets/testcaptcha.png" style="width: 60px; height: 60px; "/>
 		<div v-if="testcaptchaPassed">
-			<div style="color: green;">Test captcha passed!</div>
+			<div style="color: var(--MI_THEME-success);">Test captcha passed!</div>
 		</div>
 		<div v-else>
 			<div style="font-size: 13px; margin-bottom: 4px;">Type "ai-chan-kawaii" to pass captcha</div>
@@ -33,6 +33,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 import { ref, useTemplateRef, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { store } from '@/store.js';
 import { i18n } from '@/i18n.js';
+import { useScopedPopupDark } from '@/utility/scoped-popup-theme-context.js';
 
 export type Captcha = {
 	render(container: string | Node, options: {
@@ -60,6 +61,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (ev: 'update:modelValue', v: string | null): void }>();
 const available = ref(false);
+const scopedDark = useScopedPopupDark();
 const failed = ref(false);
 const captchaEl = useTemplateRef('captchaEl');
 const mcaptchaEl = useTemplateRef('mcaptchaEl');
@@ -202,7 +204,7 @@ async function start() {
 				const guardedCallback = (response?: string) => { if (active() && !failed.value) callback(response); };
 				const id = api.render(elem, {
 					sitekey: props.sitekey,
-					theme: store.s.darkMode ? 'dark' : 'light',
+					theme: (scopedDark?.value ?? store.s.darkMode) ? 'dark' : 'light',
 					callback: guardedCallback,
 					'expired-callback': () => guardedCallback(),
 					'error-callback': fail,

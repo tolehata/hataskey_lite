@@ -47,8 +47,9 @@ export const apiWithDialog = (<
 	data: P,
 	token?: string | null | undefined,
 	customErrors?: ApiWithDialogCustomErrors,
-	options?: { showSuccess?: boolean },
+	options?: { showSuccess?: boolean; launch?: typeof popup },
 ) => {
+	const launch = options?.launch ?? popup;
 	const promise = misskeyApi(endpoint, data, token);
 	promiseDialog(promise, options?.showSuccess === false ? () => {} : null, async (err) => {
 		let title: string | undefined;
@@ -69,7 +70,7 @@ export const apiWithDialog = (<
 					value: 'copy',
 					text: i18n.ts.copyErrorInfo,
 				}],
-			});
+			}, launch);
 			if (result === 'copy') {
 				copyToClipboard(`Endpoint: ${endpoint}\nInfo: ${JSON.stringify(err.info)}\nDate: ${date}`);
 			}
@@ -97,8 +98,8 @@ export const apiWithDialog = (<
 			type: 'error',
 			title,
 			text,
-		});
-	});
+		}, launch);
+	}, undefined, launch);
 
 	return promise;
 });
@@ -108,6 +109,7 @@ export function promiseDialog<T extends Promise<any>>(
 	onSuccess?: ((res: Awaited<T>) => void) | null,
 	onFailure?: ((err: Misskey.api.APIError) => void) | null,
 	text?: string,
+	launch: typeof popup = popup,
 ): T {
 	const showing = ref(true);
 	const success = ref(false);
@@ -130,12 +132,12 @@ export function promiseDialog<T extends Promise<any>>(
 			alert({
 				type: 'error',
 				text: err,
-			});
+			}, launch);
 		}
 	});
 
 	// NOTE: dynamic importすると挙動がおかしくなる(showingの変更が伝播しない)
-	const { dispose } = popup(MkWaitingDialog, {
+	const { dispose } = launch(MkWaitingDialog, {
 		success: success,
 		showing: showing,
 		text: text,

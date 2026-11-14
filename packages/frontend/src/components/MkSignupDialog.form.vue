@@ -120,10 +120,13 @@ import MkInput from './MkInput.vue';
 import type { Captcha } from '@/components/MkCaptcha.vue';
 import MkCaptcha from '@/components/MkCaptcha.vue';
 import * as os from '@/os.js';
+import { useScopedPopupTheme } from '@/utility/scoped-popup-theme.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { instance } from '@/instance.js';
 import { i18n } from '@/i18n.js';
 import { login } from '@/accounts.js';
+
+const popup = useScopedPopupTheme();
 
 const props = withDefaults(defineProps<{
 	autoSet?: boolean;
@@ -401,7 +404,7 @@ async function onSubmit(): Promise<void> {
 				type: 'success',
 				title: i18n.ts._signup.almostThere,
 				text: i18n.tsx._signup.emailSent({ email: submittedEmail }),
-			});
+			}, popup);
 			emit('signupEmailPending');
 		} else {
 			const resJson = (await res.json()) as Misskey.entities.SignupResponse;
@@ -429,7 +432,7 @@ function onSignupApiError() {
 	os.alert({
 		type: 'error',
 		text: i18n.ts.somethingHappened,
-	});
+	}, popup);
 }
 
 function checkCapsLock(ev: KeyboardEvent) {
