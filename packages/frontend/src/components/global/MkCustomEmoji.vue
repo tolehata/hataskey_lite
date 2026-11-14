@@ -6,6 +6,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 <template>
 <img
 	v-if="shouldMute"
+	ref="el"
 	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
 	src="/client-assets/unknown.png"
 	:title="alt"
@@ -13,24 +14,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 	style="-webkit-user-drag: none;"
 	@click="onClick"
 />
-<img
-	v-else-if="errored && fallbackToImage"
-	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
-	src="/client-assets/dummy.png"
-	:title="alt"
-	draggable="false"
-	style="-webkit-user-drag: none;"
-/>
-<span v-else-if="errored">:{{ customEmojiName }}:</span>
+<span v-else-if="errored" ref="el" :title="alt">{{ alt }}</span>
 <img
 	v-else
+	:key="renderedUrl"
+	ref="el"
 	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
-	:src="url"
+	:src="renderedUrl"
 	:alt="alt"
 	:title="alt"
 	decoding="async"
 	draggable="false"
-	@error="errored = true"
+	@error="onImageError"
 	@load="errored = false"
 	@click.stop="onClick"
 	@mouseover="prefer.s.showingAnimatedImages === 'interaction' ? playAnimation = true : ''"
@@ -41,11 +36,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, inject, ref } from 'vue';
+import { computed, defineAsyncComponent, onMounted, onUnmounted, inject, ref, useTemplateRef, watch } from 'vue';
 import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath } from '@@/js/emoji-name.js';
 import type { MenuItem } from '@/types/menu.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
-import { customEmojis, customEmojisMap } from '@/custom-emojis.js';
+import { customEmojis } from '@/custom-emojis.js';
 import * as os from '@/os.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -71,11 +66,14 @@ const props = defineProps<{
 	ignoreMuted?: boolean;
 }>();
 
+const el = useTemplateRef('el');
+defineExpose({ $el: el });
+
 const react = inject(DI.mfmEmojiReactCallback, null);
 
 const customEmojiName = computed(() => normalizeCustomEmojiName(props.name));
 const isLocal = computed(() => isLocalCustomEmojiName(customEmojiName.value, props.host));
-const emojiCodeToMute = makeEmojiMuteKey(props);
+const emojiCodeToMute = computed(() => makeEmojiMuteKey(props));
 const isMuted = checkEmojiMuted(emojiCodeToMute);
 const shouldMute = computed(() => !props.ignoreMuted && isMuted.value);
 
@@ -84,7 +82,10 @@ const rawUrl = computed(() => {
 		return props.url;
 	}
 	if (isLocal.value) {
-		return customEmojisMap.get(customEmojiName.value)?.url ?? null;
+		// The catalog arrives asynchronously and can change after emoji approval.
+		// A plain Map does not invalidate this computed value when it is populated.
+		return customEmojis.value.find(emoji => emoji.name === customEmojiName.value)?.url
+			?? getCustomEmojiImagePath(customEmojiName.value, props.host);
 	}
 	return getCustomEmojiImagePath(customEmojiName.value, props.host);
 });
@@ -110,15 +111,54 @@ const url = computed(() => {
 });
 
 const alt = computed(() => `:${customEmojiName.value}:`);
-const errored = ref(url.value == null);
+const errored = ref(false);
+const fallbackUrl = computed(() => {
+	const path = getCustomEmojiImagePath(customEmojiName.value, props.host);
+	return prefer.s.disableShowingAnimatedImages || (['interaction', 'inactive'].includes(<string>prefer.s.showingAnimatedImages) && !playAnimation.value)
+		? getStaticImageUrl(path) : path;
+});
+const useFallback = ref(false);
+const renderedUrl = computed(() => useFallback.value ? fallbackUrl.value : url.value);
+let retryTimer: number | undefined;
+let retried = false;
+
+function resetImage() {
+	window.clearTimeout(retryTimer);
+	retryTimer = undefined;
+	useFallback.value = false;
+	errored.value = false;
+	retried = false;
+}
+
+watch([url, fallbackUrl], resetImage);
+
+function onImageError(event: Event) {
+	// Ignore a late error from the image replaced by a newly resolved URL.
+	if ((event.target as HTMLImageElement).getAttribute('src') !== renderedUrl.value) return;
+	if (!useFallback.value && fallbackUrl.value !== url.value) {
+		useFallback.value = true;
+		return;
+	}
+	errored.value = true;
+	if (retried) return;
+	retried = true;
+	// Transient proxy/network failures must not become a permanent placeholder.
+	retryTimer = window.setTimeout(() => { errored.value = false; }, 1500);
+}
 
 function onClick(ev: MouseEvent) {
 	if (props.menu) {
+		// A reused MFM child can change while its menu or confirmation remains open.
+		const targetName = props.name;
+		const targetCustomEmojiName = customEmojiName.value;
+		const targetHost = props.host;
+		const targetEmojiCode = emojiCodeToMute.value;
+		const targetTitle = isLocal.value ? `:${targetCustomEmojiName}:` : targetEmojiCode;
 		const menuItems: MenuItem[] = [];
 
 		menuItems.push({
 			type: 'label',
-			text: `:${props.name}:`,
+			text: `:${targetName}:`,
 		});
 
 		if (isLocal.value || (customEmojis.value.find(it => it.name === customEmojiName.value)?.name ?? null)) {
@@ -126,19 +166,19 @@ function onClick(ev: MouseEvent) {
 				text: i18n.ts.copy,
 				icon: 'ti ti-copy',
 				action: () => {
-					copyToClipboard(`:${props.name}:`);
+					copyToClipboard(`:${targetName}:`);
 				},
 			});
 		}
 
-		if (props.host && $i && ($i.isAdmin || $i.policies.canManageCustomEmojis)) {
+		if (targetHost && $i && ($i.isAdmin || $i.policies.canManageCustomEmojis)) {
 			menuItems.push({
 				text: i18n.ts.import,
 				icon: 'ti ti-plus',
 				action: () => {
 					os.apiWithDialog('admin/emoji/steal', {
-						name: customEmojiName.value,
-						host: props.host!,
+						name: targetCustomEmojiName,
+						host: targetHost,
 					});
 				},
 			});
@@ -149,7 +189,7 @@ function onClick(ev: MouseEvent) {
 				text: i18n.ts.doReaction,
 				icon: 'ti ti-mood-plus',
 				action: () => {
-					react(`:${props.name}:`);
+					react(`:${targetName}:`);
 				},
 			});
 		}
@@ -163,7 +203,7 @@ function onClick(ev: MouseEvent) {
 				action: async () => {
 					const { dispose } = os.popup(MkCustomEmojiDetailedDialog, {
 						emoji: await misskeyApiGet('emoji', {
-							name: customEmojiName.value,
+							name: targetCustomEmojiName,
 						}),
 					}, {
 						closed: () => dispose(),
@@ -177,7 +217,7 @@ function onClick(ev: MouseEvent) {
 				text: i18n.ts.emojiUnmute,
 				icon: 'ti ti-mood-smile',
 				action: async () => {
-					await unmute();
+					await unmute(targetEmojiCode, targetTitle);
 				},
 			});
 		} else {
@@ -185,7 +225,7 @@ function onClick(ev: MouseEvent) {
 				text: i18n.ts.emojiMute,
 				icon: 'ti ti-mood-off',
 				action: async () => {
-					await mute();
+					await mute(targetEmojiCode, targetTitle);
 				},
 			});
 		}
@@ -195,7 +235,7 @@ function onClick(ev: MouseEvent) {
 				text: i18n.ts.addToEmojiPalette,
 				icon: 'ti ti-palette',
 				action: () => {
-					addToEmojiPalette(`:${props.name}:`);
+					addToEmojiPalette(`:${targetName}:`);
 				},
 			});
 		}
@@ -205,7 +245,7 @@ function onClick(ev: MouseEvent) {
 				text: i18n.ts.edit,
 				icon: 'ti ti-pencil',
 				action: async () => {
-					await edit(props.name);
+					await edit(targetName);
 				},
 			});
 		}
@@ -225,10 +265,7 @@ async function edit(name: string) {
 	});
 }
 
-function mute() {
-	const titleEmojiName = isLocal.value
-		? `:${customEmojiName.value}:`
-		: emojiCodeToMute;
+function mute(targetEmojiCode: string, titleEmojiName: string) {
 	os.confirm({
 		type: 'question',
 		title: i18n.tsx.muteX({ x: titleEmojiName }),
@@ -236,14 +273,11 @@ function mute() {
 		if (canceled) {
 			return;
 		}
-		muteEmoji(emojiCodeToMute);
+		muteEmoji(targetEmojiCode);
 	});
 }
 
-function unmute() {
-	const titleEmojiName = isLocal.value
-		? `:${customEmojiName.value}:`
-		: emojiCodeToMute;
+function unmute(targetEmojiCode: string, titleEmojiName: string) {
 	os.confirm({
 		type: 'question',
 		title: i18n.tsx.unmuteX({ x: titleEmojiName }),
@@ -251,7 +285,7 @@ function unmute() {
 		if (canceled) {
 			return;
 		}
-		unmuteEmoji(emojiCodeToMute);
+		unmuteEmoji(targetEmojiCode);
 	});
 }
 
@@ -262,6 +296,7 @@ function resetTimer() {
 }
 
 onMounted(() => {
+	window.addEventListener('online', resetImage);
 	if (prefer.s.showingAnimatedImages === 'inactive') {
 		window.addEventListener('mousemove', resetTimer);
 		window.addEventListener('touchstart', resetTimer, { passive: true });
@@ -270,6 +305,9 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+	window.clearTimeout(playAnimationTimer);
+	window.clearTimeout(retryTimer);
+	window.removeEventListener('online', resetImage);
 	if (prefer.s.showingAnimatedImages === 'inactive') {
 		window.removeEventListener('mousemove', resetTimer);
 		window.removeEventListener('touchstart', resetTimer);

@@ -516,10 +516,17 @@ function anime() {
 function chooseAlternative(ev) {
 	// メニュー表示にして、モデレーター以上の場合は登録もできるように
 	if (!alternative.value) return;
-	console.log(alternative.value);
+	const me = $i;
+	if (!me) return;
 	misskeyApi('notes/reactions/create', {
 		noteId: props.noteId,
 		reaction: `:${alternative.value}:`,
+	}).then(created => {
+		noteEvents.emit(`reacted:${props.noteId}`, {
+			userId: me.id,
+			reaction: created.reaction,
+			emoji: customEmojisMap.get(getEmojiNameFromReaction(created.reaction)),
+		});
 	});
 }
 

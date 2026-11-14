@@ -64,6 +64,7 @@ import { getMutedReactions, mutedReactionsRevision, requestMutedReactions } from
 import { hideMutedReactionsLocal } from '@/utility/hatasaba-device-prefs.js';
 import { DI } from '@/di.js';
 import { i18n } from '@/i18n.js';
+import { pendingOwnReactionCounts } from '@/utility/pending-own-reaction.js';
 
 const props = withDefaults(defineProps<{
 	noteId: Misskey.entities.Note['id'];
@@ -94,13 +95,10 @@ const revealMuted = ref(false);
 /** 旗鯖fork(#31): いま隠している件数。⚠️0 のときは ⓘ を出さない。 */
 const mutedHiddenCount = ref(0);
 let lastHideMutedEnabled = hideMutedReactionsLocal.value;
+let previousOwn = props.myReaction;
 const mutedReactionNotice = computed(() => revealMuted.value
 	? i18n.ts._hata._reactionVisibility.hideMutedAgain
 	: i18n.ts._hata._reactionVisibility.mutedCount.replace('{count}', mutedHiddenCount.value.toString()));
-
-if (props.myReaction && !Object.keys(_reactions.value).includes(props.myReaction)) {
-	_reactions.value[props.myReaction] = props.reactions[props.myReaction];
-}
 
 function onMockToggleReaction(emoji: string, count: number) {
 	if (!mock) return;
@@ -122,12 +120,15 @@ function canReact(reaction: string) {
 watch([
 	() => props.reactions,
 	() => props.maxNumber,
+	() => props.myReaction,
 	hideMutedReactionsLocal,
 	mutedUsersRevision,
 	// 旗鯖fork(#31): リアクターの取得が届いたら描き直す／ⓘ で表示を切り替えたら描き直す。
 	mutedReactionsRevision,
 	revealMuted,
 ], ([newSource, maxNumber]) => {
+	const oldOwn = previousOwn;
+	previousOwn = props.myReaction;
 	const hideMutedEnabled = hideMutedReactionsLocal.value;
 	const justEnabled = hideMutedEnabled && !lastHideMutedEnabled;
 	lastHideMutedEnabled = hideMutedEnabled;
@@ -162,10 +163,12 @@ watch([
 				hasMoreReactions.value = false;
 				mutedHiddenCount.value = 0;
 			}
+			_reactions.value = Object.entries(pendingOwnReactionCounts(
+				Object.fromEntries(_reactions.value), newSource, oldOwn, props.myReaction,
+			)).filter(([reaction]) => !isEmojiMuted(reaction).value);
 			return;
 		}
 		for (const [reaction, count] of Object.entries(entry.delta)) {
-			if (reaction === props.myReaction) continue;
 			mutedDelta[reaction] = count;
 		}
 	}
@@ -177,7 +180,7 @@ watch([
 	const filteredSource: Record<string, number> = {};
 	for (const [reaction, count] of Object.entries(newSource)) {
 		if (isEmojiMuted(reaction).value) continue;
-		const adjusted = count - (appliedDelta[reaction] ?? 0);
+		const adjusted = Math.max(reaction === props.myReaction ? 1 : 0, count - (appliedDelta[reaction] ?? 0));
 		if (adjusted > 0) filteredSource[reaction] = adjusted;
 	}
 
@@ -217,7 +220,7 @@ watch([
 
 	newReactions = newReactions.slice(0, props.maxNumber);
 
-	if (props.myReaction && !newReactions.some(([x]) => x === props.myReaction)) {
+	if (props.myReaction && filteredSource[props.myReaction] > 0 && !newReactions.some(([x]) => x === props.myReaction)) {
 		newReactions.push([props.myReaction, filteredSource[props.myReaction]]);
 	}
 
