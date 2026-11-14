@@ -296,7 +296,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 								style: 'margin-right: 0.25em;',
 							}),
 							h(EmTime, {
-								key: Math.random(),
 								time: unixtime * 1000,
 								mode: 'detail',
 							}),
@@ -334,7 +333,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 
 			case 'url': {
 				return [h(EmUrl, {
-					key: Math.random(),
 					url: token.props.url,
 					rel: 'nofollow noopener',
 				})];
@@ -342,7 +340,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 
 			case 'link': {
 				return [h(EmLink, {
-					key: Math.random(),
 					url: token.props.url,
 					rel: 'nofollow noopener',
 				}, genEl(token.children, scale, true))];
@@ -350,7 +347,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 
 			case 'mention': {
 				return [h(EmMention, {
-					key: Math.random(),
 					host: (token.props.host == null && props.author && props.author.host != null ? props.author.host : token.props.host) ?? host,
 					username: token.props.username,
 				})];
@@ -358,7 +354,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 
 			case 'hashtag': {
 				return [h(EmA, {
-					key: Math.random(),
 					to: isNote ? `/tags/${encodeURIComponent(token.props.hashtag)}` : `/user-tags/${encodeURIComponent(token.props.hashtag)}`,
 					style: 'color:var(--MI_THEME-hashtag);',
 				}, `#${token.props.hashtag}`)];
@@ -366,15 +361,12 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 
 			case 'blockCode': {
 				return [h('code', {
-					key: Math.random(),
 					lang: token.props.lang ?? undefined,
 				}, token.props.code)];
 			}
 
 			case 'inlineCode': {
-				return [h('code', {
-					key: Math.random(),
-				}, token.props.code)];
+				return [h('code', token.props.code)];
 			}
 
 			case 'quote': {
@@ -392,7 +384,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 			case 'emojiCode': {
 				if (props.author?.host == null) {
 					return [h(EmCustomEmoji, {
-						key: Math.random(),
 						name: token.props.name,
 						normal: props.plain,
 						host: null,
@@ -405,7 +396,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 						return [h('span', `:${token.props.name}:`)];
 					} else {
 						return [h(EmCustomEmoji, {
-							key: Math.random(),
 							name: token.props.name,
 							url: props.emojiUrls && props.emojiUrls[token.props.name],
 							normal: props.plain,
@@ -420,7 +410,6 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 
 			case 'unicodeEmoji': {
 				return [h(EmEmoji, {
-					key: Math.random(),
 					emoji: token.props.emoji,
 				})];
 			}
@@ -438,9 +427,7 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 			}
 
 			case 'search': {
-				return [h('div', {
-					key: Math.random(),
-				}, token.props.query)];
+				return [h('div', token.props.query)];
 			}
 
 			case 'plain': {

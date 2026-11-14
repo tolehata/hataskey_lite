@@ -13,18 +13,19 @@ SPDX-License-Identifier: AGPL-3.0-only
 <span v-else-if="errored">:{{ customEmojiName }}:</span>
 <img
 	v-else
+	:key="url"
 	:class="[$style.root, { [$style.normal]: normal, [$style.noStyle]: noStyle }]"
 	:src="url"
 	:alt="alt"
 	:title="alt"
 	decoding="async"
-	@error="errored = true"
+	@error="onImageError"
 	@load="errored = false"
 />
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, ref } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath } from '@@/js/emoji-name.js';
 import { customEmojisMap } from '@/custom-emojis.js';
 
@@ -72,6 +73,16 @@ const url = computed(() => {
 
 const alt = computed(() => `:${customEmojiName.value}:`);
 const errored = ref(url.value == null);
+
+// A reused emoji must recover even when the previous image was removed after an error.
+watch(url, value => {
+	errored.value = value == null;
+});
+
+function onImageError(event: Event) {
+	if ((event.target as HTMLImageElement).getAttribute('src') !== url.value) return;
+	errored.value = true;
+}
 </script>
 
 <style lang="scss" module>
