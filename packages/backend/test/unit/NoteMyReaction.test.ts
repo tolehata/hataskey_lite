@@ -1,7 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
+import { EventEmitter } from 'node:events';
 import { describe, expect, test, vi } from 'vitest';
 import type { MiNote } from '@/models/Note.js';
 import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
+import { AntennaChannelService } from '@/server/api/stream/channels/antenna.js';
+import Connection from '@/server/api/stream/Connection.js';
+import { NoteStreamingHidingService } from '@/server/api/stream/NoteStreamingHidingService.js';
+import type { Packed } from '@/misc/json-schema.js';
 import type { FindOperator } from 'typeorm';
 
 vi.mock('@/core/RoleService.js', () => ({ RoleService: class {} }));
@@ -32,7 +37,7 @@ function note(id: string, overrides: Partial<MiNote> = {}): MiNote {
 	return result;
 }
 
-function fixture(rows: Reaction[] = [], enableReactionsBuffering = false, buffered = new Map<string, BufferedReactions>()) {
+function fixture(rows: Reaction[] = [], enableReactionsBuffering = false, buffered = new Map<string, BufferedReactions>(), pollVotes: { userId: string; noteId: string; choice: number }[] = []) {
 	const matchingReactions = ({ userId, noteId }: ReactionQuery) => rows.filter(r => r.userId === userId && noteId.value.includes(r.noteId));
 	const reactions = {
 		findOneBy: vi.fn(async ({ userId, noteId }: { userId: string; noteId: string }) => rows.find(r => r.userId === userId && r.noteId === noteId) ?? null),
@@ -48,6 +53,8 @@ function fixture(rows: Reaction[] = [], enableReactionsBuffering = false, buffer
 	const packUser = async (user: string | { id: string }) => ({ id: typeof user === 'string' ? user : user.id, host: null });
 	const service = Object.assign(Object.create(NoteEntityService.prototype), {
 		meta: { enableReactionsBuffering, ugcVisibilityForVisitor: 'all' },
+		pollsRepository: { findOneByOrFail: async () => ({ choices: ['first', 'second'], votes: [1, 1], multiple: false, expiresAt: null }) },
+		pollVotesRepository: { findOneBy: async ({ userId, noteId }: { userId: string; noteId: string }) => pollVotes.find(vote => vote.userId === userId && vote.noteId === noteId) ?? null },
 		noteReactionsRepository: reactions,
 		noteLoader,
 		notesRepository: { find: async ({ where }: { where: { id: FindOperator<string[]> } }) => where.id.value.flatMap(id => loadedNotes.get(id) ?? []) },
@@ -74,6 +81,46 @@ function fixture(rows: Reaction[] = [], enableReactionsBuffering = false, buffer
 	vi.spyOn(service, 'shouldHideNote').mockResolvedValue(false);
 	return { service, reactions, loadedNotes, noteLoader };
 }
+
+describe('antenna viewer-specific poll votes', () => {
+	test.each(['root', 'reply', 'renote'] as const)('repacks %s polls for each viewer without mutating the broadcast', async location => {
+		const f = fixture([], false, new Map(), [
+			{ userId: 'first', noteId: 'poll', choice: 0 },
+			{ userId: 'second', noteId: 'poll', choice: 1 },
+		]);
+		const poll = note('poll', { hasPoll: true });
+		const root = location === 'root' ? poll : note('outer', { [location]: poll });
+		f.loadedNotes.set(root.id, root);
+		const broadcast = await f.service.pack(root, null);
+		const before = structuredClone(broadcast);
+		const connections: Connection[] = [];
+		try {
+			const viewers = await Promise.all(['first', 'second'].map(async viewer => {
+				const service = new AntennaChannelService({ exists: async () => true } as never, f.service);
+				const hiding = new NoteStreamingHidingService({ ugcVisibilityForVisitor: 'all' } as never, f.service);
+				const connection = new Connection({ getChannelService: () => service } as never,
+					{} as never, {} as never, {} as never, { id: viewer } as never, null, hiding);
+				connections.push(connection);
+				const subscriber = new EventEmitter();
+				const messages: { body: Packed<'Note'> }[] = [];
+				const socket = Object.assign(new EventEmitter(), { readyState: 1, send: (data: string) => { messages.push(JSON.parse(data).body); } });
+				await connection.listen(subscriber, socket as never);
+				await connection.connectChannel('column', { antennaId: 'antenna' }, 'antenna');
+				expect(subscriber.listenerCount('antennaStream:antenna')).toBe(1);
+				return { subscriber, messages };
+			}));
+			await Promise.all(viewers.flatMap(({ subscriber }) => subscriber.listeners('antennaStream:antenna').map(listener => listener({ type: 'note', body: broadcast }))));
+			for (const [index, { messages }] of viewers.entries()) {
+				expect(messages).toHaveLength(1);
+				const delivered = location === 'root' ? messages[0].body : messages[0].body[location];
+				expect(delivered?.poll?.choices.map(choice => choice.isVoted)).toEqual([index === 0, index === 1]);
+			}
+			expect(broadcast).toEqual(before);
+		} finally {
+			for (const connection of connections) connection.dispose();
+		}
+	});
+});
 
 describe('本人のリアクションの正本', () => {
 	test('キャッシュに残った削除済みリアクションを返さない', async () => {

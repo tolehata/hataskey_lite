@@ -27,6 +27,7 @@ afterEach(() => {
 });
 
 function renote(kind: Kind = 'home'): Packed<'Note'> {
+	// These payloads contain only the fields read by the stream handlers.
 	return {
 		id: 'renote', userId: 'renoter', user: { id: 'renoter', host: kind === 'bubble' ? 'remote.test' : null },
 		visibility: 'public', text: null, cw: null, fileIds: [], files: [], reactions: {}, tags: ['example'],
@@ -35,10 +36,10 @@ function renote(kind: Kind = 'home'): Packed<'Note'> {
 			id: 'original', userId: 'author', user: { id: 'author', host: null }, visibility: 'public',
 			text: 'body', cw: null, fileIds: [], files: [], reactions: { '👍': 1 },
 		},
-	} as Packed<'Note'>;
+	} as unknown as Packed<'Note'>;
 }
 
-async function setup(kind: Kind, viewer: string | null, reaction: Reaction, columns = 1) {
+async function setup(kind: Kind, viewer: string | null, reaction: Reaction, columns = 1, withReplies = false) {
 	const populateMyReaction = vi.fn(async () => reaction);
 	const shouldHideNote = vi.fn(async (_note: Packed<'Note'>, _viewer: string | null) => false);
 	const noteEntity = { populateMyReaction, shouldHideNote, isChannelVisibleForMe: vi.fn(async () => true) } as unknown as NoteEntityService;
@@ -69,7 +70,7 @@ async function setup(kind: Kind, viewer: string | null, reaction: Reaction, colu
 	});
 	await connection.listen(subscriber, socket as never);
 	for (let column = 0; column < columns; column++) {
-		await connection.connectChannel(`column-${column}`, { listId: 'list', q: [['example']], channelId: 'public-channel' }, kind);
+		await connection.connectChannel(`column-${column}`, { listId: 'list', q: [['example']], channelId: 'public-channel', withReplies }, kind);
 	}
 	expect(subscriber.listenerCount('notesStream')).toBe(columns);
 	return { subscriber, messages, populateMyReaction, shouldHideNote };
@@ -82,6 +83,31 @@ function deliver(note: Packed<'Note'>, ...viewers: Fixture[]): Promise<unknown[]
 	// Invoke its actual registered listeners in order, retaining their promises.
 	return Promise.all(viewers.flatMap(({ subscriber }) => subscriber.listeners('notesStream').map(listener => listener(note))));
 }
+
+describe('local timeline reply preference', () => {
+	test.each([
+		{ viewer: null, withReplies: false, author: 'renoter', recipient: 'other', delivered: false },
+		{ viewer: null, withReplies: true, author: 'renoter', recipient: 'other', delivered: true },
+		{ viewer: 'viewer', withReplies: false, author: 'renoter', recipient: 'other', delivered: false },
+		{ viewer: 'viewer', withReplies: true, author: 'renoter', recipient: 'other', delivered: true },
+		{ viewer: 'viewer', withReplies: false, author: 'renoter', recipient: 'viewer', delivered: true },
+		{ viewer: 'viewer', withReplies: false, author: 'viewer', recipient: 'other', delivered: true },
+		{ viewer: null, withReplies: false, author: 'renoter', recipient: 'renoter', delivered: true },
+	])('viewer=$viewer withReplies=$withReplies author=$author recipient=$recipient', async ({ viewer, withReplies, author, recipient, delivered }) => {
+		// The fixture follows renoter with withReplies=true; LTL must still obey its own setting.
+		const f = await setup('local', viewer, undefined, 1, withReplies);
+		const note = {
+			id: 'reply', userId: author, user: { id: author, host: null }, visibility: 'public',
+			text: 'reply', cw: null, fileIds: [], files: [], reactions: {}, channelId: null,
+			replyId: 'original', reply: {
+				id: 'original', userId: recipient, user: { id: recipient, host: null }, visibility: 'public',
+				text: 'original', cw: null, fileIds: [], files: [], reactions: {}, channelId: null,
+			},
+		} as unknown as Packed<'Note'>;
+		await deliver(note, f);
+		expect(f.messages).toHaveLength(delivered ? 1 : 0);
+	});
+});
 
 describe.each(kinds)('%s streaming reactions', kind => {
 	test.each([

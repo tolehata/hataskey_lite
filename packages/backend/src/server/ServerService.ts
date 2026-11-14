@@ -244,7 +244,7 @@ export class ServerService implements OnApplicationShutdown {
 			reply.header('Cache-Control', 'public, max-age=86400');
 
 			if (this.meta.enableIdenticonGeneration) {
-				return await genIdenticon(request.params.x);
+				return genIdenticon(request.params.x);
 			} else {
 				return reply.redirect('/static-assets/avatar.png');
 			}
@@ -256,7 +256,7 @@ export class ServerService implements OnApplicationShutdown {
 		fastify.get('/server-icon', async (request, reply) => {
 			reply.header('Content-Type', 'image/png');
 			reply.header('Cache-Control', 'public, max-age=604800');
-			return await genIdenticon(`server:${this.config.host}`);
+			return genIdenticon(`server:${this.config.host}`);
 		});
 
 		fastify.register(this.clientServerService.createServer);
