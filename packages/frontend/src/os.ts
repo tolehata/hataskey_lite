@@ -636,7 +636,7 @@ export function form<F extends Form>(title: string, f: F, launch: typeof popup =
 	});
 }
 
-export async function selectUser(opts: { includeSelf?: boolean; localOnly?: boolean; botOnly?: boolean; } = {}): Promise<Misskey.entities.UserDetailed> {
+export async function selectUser(opts: { includeSelf?: boolean; localOnly?: boolean; botOnly?: boolean; } = {}): Promise<Misskey.entities.UserLite> {
 	return new Promise(resolve => {
 		const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUserSelectDialog.vue')), {
 			includeSelf: opts.includeSelf,

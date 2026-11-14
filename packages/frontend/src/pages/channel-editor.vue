@@ -116,7 +116,7 @@ const isSensitive = ref(false);
 const allowRenoteToExternal = ref(true);
 const pinnedNotes = ref<{ id: Misskey.entities.Note['id'] }[]>([]);
 // 旗鯖fork: 副管理者
-const moderatorUsers = ref<Misskey.entities.UserDetailed[]>([]);
+const moderatorUsers = ref<Misskey.entities.UserLite[]>([]);
 
 watch(() => bannerId.value, async () => {
 	if (bannerId.value == null) {

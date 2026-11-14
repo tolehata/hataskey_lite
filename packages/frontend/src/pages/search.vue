@@ -416,7 +416,7 @@ const noteScopeDef = computed<MkSelectItem[]>(() => {
 });
 
 const hostInput = ref(toRef(props, 'host').value ?? '');
-const user = shallowRef<Misskey.entities.UserDetailed | null>(null);
+const user = shallowRef<Misskey.entities.UserLite | null>(null);
 
 // 旗鯖fork: 本家 2026.6.0 から取り込み: ノート検索で投稿日時の期間を条件に加えられるように (#16035)
 const rangeStartAt = ref<string | null>(null);

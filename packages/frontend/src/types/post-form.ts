@@ -19,7 +19,7 @@ export interface PostFormProps {
 		userId: string | null;
 	} | null;
 	mention?: Misskey.entities.User;
-	specified?: Misskey.entities.UserDetailed;
+	specified?: Misskey.entities.UserLite;
 	initialText?: string;
 	initialAutoRenote?: AutoRenoteOptions | null;
 	initialCw?: string;
@@ -31,7 +31,7 @@ export interface PostFormProps {
 	/** false prevents an unrelated saved draft from replacing explicit inputs. */
 	restoreDraft?: boolean;
 	initialLocalOnly?: boolean;
-	initialVisibleUsers?: Misskey.entities.UserDetailed[];
+	initialVisibleUsers?: Misskey.entities.UserLite[];
 	initialNote?: Misskey.entities.Note;
 	instant?: boolean;
 	updateMode?: boolean;

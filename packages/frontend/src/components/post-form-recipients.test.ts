@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { createPostFormRecipients } from './post-form-recipients.js';
 import type * as Misskey from 'cherrypick-js';
 
-function user(id: string): Misskey.entities.UserDetailed {
-	return { id, username: id, host: null } as Misskey.entities.UserDetailed;
+function user(id: string): Misskey.entities.UserLite {
+	return { id, username: id, host: null } as Misskey.entities.UserLite;
 }
 
 function deferred<T>() {
@@ -17,7 +17,7 @@ function deferred<T>() {
 
 describe('post form recipient hydration', () => {
 	it('preserves the entire intended audience and blocks submission until it is loaded', async () => {
-		const request = deferred<Misskey.entities.UserDetailed[]>();
+		const request = deferred<Misskey.entities.UserLite[]>();
 		const fetchUsers = vi.fn(() => request.promise);
 		const recipients = createPostFormRecipients(fetchUsers);
 		const loading = recipients.load(['alice', 'bob', 'alice']);
@@ -66,8 +66,8 @@ describe('post form recipient hydration', () => {
 	});
 
 	it('ignores an old response after a different draft replaces its audience', async () => {
-		const oldRequest = deferred<Misskey.entities.UserDetailed[]>();
-		const newRequest = deferred<Misskey.entities.UserDetailed[]>();
+		const oldRequest = deferred<Misskey.entities.UserLite[]>();
+		const newRequest = deferred<Misskey.entities.UserLite[]>();
 		const recipients = createPostFormRecipients(vi.fn().mockReturnValueOnce(oldRequest.promise).mockReturnValueOnce(newRequest.promise));
 		const oldLoad = recipients.load(['alice']);
 		const newLoad = recipients.load(['bob']);
@@ -81,7 +81,7 @@ describe('post form recipient hydration', () => {
 	});
 
 	it('ignores an old failure after a newer audience has loaded', async () => {
-		const oldRequest = deferred<Misskey.entities.UserDetailed[]>();
+		const oldRequest = deferred<Misskey.entities.UserLite[]>();
 		const recipients = createPostFormRecipients(vi.fn().mockReturnValueOnce(oldRequest.promise).mockResolvedValueOnce([user('bob')]));
 		const oldLoad = recipients.load(['alice']);
 		await recipients.load(['bob']);
@@ -92,7 +92,7 @@ describe('post form recipient hydration', () => {
 	});
 
 	it('does not re-add a removed recipient and preserves recipients added during loading', async () => {
-		const request = deferred<Misskey.entities.UserDetailed[]>();
+		const request = deferred<Misskey.entities.UserLite[]>();
 		const recipients = createPostFormRecipients(() => request.promise);
 		const loading = recipients.load(['alice', 'bob']);
 		recipients.add(user('alice'));
@@ -105,7 +105,7 @@ describe('post form recipient hydration', () => {
 	});
 
 	it('invalidates pending requests when restored recipients are empty', async () => {
-		const request = deferred<Misskey.entities.UserDetailed[]>();
+		const request = deferred<Misskey.entities.UserLite[]>();
 		const recipients = createPostFormRecipients(() => request.promise);
 		const loading = recipients.load(['alice']);
 		await recipients.load([]);
@@ -126,7 +126,7 @@ describe('post form recipient hydration', () => {
 	});
 
 	it('does not mutate recipient state after the form is disposed', async () => {
-		const request = deferred<Misskey.entities.UserDetailed[]>();
+		const request = deferred<Misskey.entities.UserLite[]>();
 		const recipients = createPostFormRecipients(() => request.promise);
 		const loading = recipients.load(['alice']);
 		recipients.dispose();

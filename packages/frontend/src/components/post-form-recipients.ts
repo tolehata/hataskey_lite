@@ -4,9 +4,9 @@ import { computed, ref, shallowRef } from 'vue';
 import type * as Misskey from 'cherrypick-js';
 
 /** Keep recipient IDs intact while their display information is loading. */
-export function createPostFormRecipients(fetchUsers: (ids: string[]) => Promise<Misskey.entities.UserDetailed[]>) {
+export function createPostFormRecipients(fetchUsers: (ids: string[]) => Promise<Misskey.entities.UserLite[]>) {
 	const userIds = ref<string[]>([]);
-	const users = shallowRef<Misskey.entities.UserDetailed[]>([]);
+	const users = shallowRef<Misskey.entities.UserLite[]>([]);
 	const loading = ref(false);
 	const missingIds = computed(() => userIds.value.filter(id => !users.value.some(user => user.id === id)));
 	const ready = computed(() => !loading.value && missingIds.value.length === 0);
@@ -39,7 +39,7 @@ export function createPostFormRecipients(fetchUsers: (ids: string[]) => Promise<
 		}
 	}
 
-	function add(user: Misskey.entities.UserDetailed): void {
+	function add(user: Misskey.entities.UserLite): void {
 		if (!userIds.value.includes(user.id)) userIds.value = [...userIds.value, user.id];
 		if (!users.value.some(existing => existing.id === user.id)) users.value = [...users.value, user];
 	}

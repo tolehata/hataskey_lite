@@ -74,7 +74,7 @@ import { $i } from '@/i.js';
 import { instance } from '@/instance.js';
 
 const emit = defineEmits<{
-	(ev: 'ok', selected: Misskey.entities.UserDetailed): void;
+	(ev: 'ok', selected: Misskey.entities.UserLite): void;
 	(ev: 'cancel'): void;
 	(ev: 'closed'): void;
 }>();
@@ -94,7 +94,7 @@ const computedLocalOnly = computed(() => props.localOnly || instance.federation 
 const username = ref('');
 const host = ref('');
 const users = ref<Misskey.entities.UserLite[]>([]);
-const recentUsers = ref<Misskey.entities.UserDetailed[]>([]);
+const recentUsers = ref<Misskey.entities.UserLite[]>([]);
 const selected = ref<Misskey.entities.UserLite | null>(null);
 const dialogEl = useTemplateRef('dialogEl');
 
@@ -123,9 +123,11 @@ function search() {
 async function ok() {
 	if (selected.value == null) return;
 
-	const user = await misskeyApi('users/show', {
-		userId: selected.value.id,
-	});
+	const selection = selected.value;
+	const user = props.botOnly
+		? await misskeyApi('users/show', { userId: selection.id })
+		: selection;
+	if (selected.value?.id !== selection.id) return;
 	// 検索後にアカウント種別が変わった場合も、BOT限定の呼び出し元へ通常アカウントを返さない。
 	if (props.botOnly && !user.isBot) {
 		selected.value = null;
@@ -137,8 +139,8 @@ async function ok() {
 
 	// 最近使ったユーザー更新
 	let recents = store.s.recentlyUsedUsers;
-	recents = recents.filter(x => x !== selected.value?.id);
-	recents.unshift(selected.value.id);
+	recents = recents.filter(x => x !== user.id);
+	recents.unshift(user.id);
 	store.set('recentlyUsedUsers', recents.splice(0, 16));
 }
 

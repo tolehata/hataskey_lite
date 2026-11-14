@@ -505,6 +505,7 @@ if (replyTargetNote.value && ['home', 'followers', 'specified'].includes(replyTa
 	}
 
 	if (visibility.value === 'specified') {
+		if (replyTargetNote.value.userId !== $i.id) pushVisibleUser(replyTargetNote.value.user);
 		void visibleRecipients.load([
 			...visibleRecipients.userIds.value,
 			...(replyTargetNote.value.visibleUserIds ?? []),
@@ -841,7 +842,7 @@ function showOtherSettings() {
 }
 //#endregion
 
-function pushVisibleUser(user: Misskey.entities.UserDetailed) {
+function pushVisibleUser(user: Misskey.entities.UserLite) {
 	visibleRecipients.add(user);
 }
 
@@ -857,7 +858,7 @@ function addVisibleUser() {
 	});
 }
 
-function removeVisibleUser(user: Misskey.entities.UserDetailed) {
+function removeVisibleUser(user: Misskey.entities.UserLite) {
 	visibleRecipients.remove(user.id);
 }
 
