@@ -11,6 +11,7 @@ import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
 import { intersperse } from '@/misc/prelude/array.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
+import { normalizeQuoteUrl } from '@/misc/ap-quote.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
 import type { DefaultTreeAdapterMap } from 'parse5';
@@ -34,21 +35,58 @@ export class MfmService {
 	}
 
 	@bindThis
-	public fromHtml(html: string, hashtagNames?: string[]): string {
+	public fromHtml(html: string, options: { hashtagNames?: string[]; quoteUrls?: readonly string[] } = {}): string {
 		// some AP servers like Pixelfed use br tags as well as newlines
 		html = html.replace(/<br\s?\/?>\r?\n/gi, '\n');
 
-		const normalizedHashtagNames = hashtagNames == null ? undefined : new Set<string>(hashtagNames.map(x => normalizeTag(x)));
+		const normalizedHashtagNames = options.hashtagNames == null ? undefined : new Set<string>(options.hashtagNames.map(x => normalizeTag(x)));
+		const quoteUrls = new Set(options.quoteUrls?.map(normalizeQuoteUrl).filter((url): url is string => url != null));
 
 		const dom = parse5.parseFragment(html);
 
 		let text = '';
 
+		let removedQuoteFallback = false;
 		for (const n of dom.childNodes) {
+			// Only remove a redundant top-level fallback for the quote that will actually be retained.
+			if (!removedQuoteFallback && isRedundantQuoteFallback(n)) {
+				removedQuoteFallback = true;
+				continue;
+			}
 			analyze(n);
 		}
 
 		return text.trim();
+
+		function isRedundantQuoteFallback(node: Node): boolean {
+			if (quoteUrls.size === 0 || !treeAdapter.isElementNode(node)) return false;
+			if (!['p', 'div', 'span'].includes(node.tagName)) return false;
+			if (!node.attrs.find(attr => attr.name === 'class')?.value.split(/\s+/).includes('quote-inline')) return false;
+
+			const links: DefaultTreeAdapterMap['element'][] = [];
+			let outsideText = '';
+			const inspect = (child: Node, inLink = false): boolean => {
+				if (treeAdapter.isTextNode(child)) {
+					if (!inLink) outsideText += child.value;
+					return true;
+				}
+				if (!treeAdapter.isElementNode(child)) return false;
+				if (child.tagName === 'a') {
+					links.push(child);
+					return !inLink && child.childNodes.every(n => inspect(n, true));
+				}
+				if (child.tagName === 'br') {
+					if (!inLink) outsideText += '\n';
+					return true;
+				}
+				// Images, formatting, or other content may convey information beyond the quote link.
+				return child.tagName === 'span' && child.childNodes.every(n => inspect(n, inLink));
+			};
+			if (!node.childNodes.every(n => inspect(n)) || links.length !== 1 || outsideText.trim() !== 'RE:') return false;
+			const href = links[0].attrs.find(attr => attr.name === 'href')?.value;
+			const url = href == null ? null : normalizeQuoteUrl(href);
+			return url != null && quoteUrls.has(url) && normalizeQuoteUrl(getText(links[0]).trim()) === url;
+		}
 
 		function getText(node: Node): string {
 			if (treeAdapter.isTextNode(node)) return node.value;

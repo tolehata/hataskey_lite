@@ -22,6 +22,7 @@ import { StatusError } from '@/misc/status-error.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { checkHttps } from '@/misc/check-https.js';
+import { getQuoteUrls, normalizeQuoteUrl } from '@/misc/ap-quote.js';
 import { NoteUpdateService } from '@/core/NoteUpdateService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
 import { getOneApId, getApId, getOneApHrefNullable, validPost, isEmoji, getApType } from '../type.js';
@@ -189,12 +190,15 @@ export class ApNoteService {
 
 		// テキストのパース
 		let text: string | null = null;
+		let html: string | null = null;
 		if (note.source?.mediaType === 'text/x.misskeymarkdown' && typeof note.source.content === 'string') {
 			text = note.source.content;
 		} else if (typeof note._misskey_content !== 'undefined') {
 			text = note._misskey_content;
 		} else if (typeof note.content === 'string') {
-			text = this.apMfmService.htmlToMfm(note.content, note.tag);
+			html = note.content;
+			// Check the complete content before resolving a quote or registering attachments.
+			text = this.apMfmService.htmlToMfm(html, { tag: note.tag });
 		}
 
 		const poll = await this.apQuestionService.extractPollFromQuestion(note, resolver).catch(() => undefined);
@@ -258,17 +262,18 @@ export class ApNoteService {
 
 		// 引用
 		let quote: MiNote | undefined | null = null;
+		let quoteUrls: string[] = [];
 
 		if (note._misskey_quote ?? note.quoteUrl) {
 			const tryResolveNote = async (uri: string): Promise<
-				| { status: 'ok'; res: MiNote }
+				| { status: 'ok'; res: MiNote; uri: string }
 				| { status: 'permerror' | 'temperror' }
 			> => {
 				if (!/^https?:/.test(uri)) return { status: 'permerror' };
 				try {
 					const res = await this.resolveNote(uri);
 					if (res == null) return { status: 'permerror' };
-					return { status: 'ok', res };
+					return { status: 'ok', res, uri };
 				} catch (e) {
 					return {
 						status: (e instanceof StatusError && !e.isRetryable) ? 'permerror' : 'temperror',
@@ -279,12 +284,21 @@ export class ApNoteService {
 			const uris = unique([note._misskey_quote, note.quoteUrl].filter(x => x != null));
 			const results = await Promise.all(uris.map(tryResolveNote));
 
-			quote = results.filter((x): x is { status: 'ok', res: MiNote } => x.status === 'ok').map(x => x.res).at(0);
+			const resolved = results.filter((x): x is { status: 'ok'; res: MiNote; uri: string } => x.status === 'ok');
+			quote = resolved.at(0)?.res;
+			if (quote) {
+				const quoteId = quote.id;
+				quoteUrls = [...getQuoteUrls(quote, this.config.url), ...resolved.filter(x => x.res.id === quoteId).map(x => x.uri)];
+			}
 			if (!quote) {
 				if (results.some(x => x.status === 'temperror')) {
 					throw new Error('quote resolve failed');
 				}
 			}
+		}
+
+		if (html != null && quote) {
+			text = this.apMfmService.htmlToMfm(html, { tag: note.tag, quoteUrls });
 		}
 
 		// vote
@@ -403,7 +417,18 @@ export class ApNoteService {
 		} else if (typeof note._misskey_content !== 'undefined') {
 			text = note._misskey_content;
 		} else if (typeof note.content === 'string') {
-			text = this.apMfmService.htmlToMfm(note.content, note.tag);
+			let quoteUrls: string[] = [];
+			// Updates do not change renoteId. Only suppress a fallback for that existing relationship.
+			if (target.renoteId && (note._misskey_quote || note.quoteUrl)) {
+				const quote = await this.notesRepository.findOneBy({ id: target.renoteId });
+				if (quote) {
+					const retainedUrls = getQuoteUrls(quote, this.config.url);
+					if ([note._misskey_quote, note.quoteUrl].some(url => url != null && retainedUrls.includes(normalizeQuoteUrl(url) ?? ''))) {
+						quoteUrls = retainedUrls;
+					}
+				}
+			}
+			text = this.apMfmService.htmlToMfm(note.content, { tag: note.tag, quoteUrls });
 		}
 
 		const apHashtags = extractApHashtags(note.tag);
