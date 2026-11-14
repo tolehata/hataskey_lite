@@ -42,39 +42,38 @@ function getHighestZIndexElement(): { el: HTMLElement; zIndex: number; } | null 
 	};
 }
 
-function releaseFocusTrap(el: HTMLElement): void {
-	focusTrapElements.delete(el);
+/** Teleported decorations must follow the modal boundary of their source. */
+export function isOutsideActiveFocusTrap(element: HTMLElement): boolean {
+	const active = getHighestZIndexElement();
+	return active != null && !active.el.contains(element);
+}
+
+function releaseFocusTrap(el: HTMLElement, parent = false): void {
+	// An embedded prompt must release only its own registration. Ancestors may
+	// still be open dialogs, even though their siblings also need recalculating.
+	if (!parent) focusTrapElements.delete(el);
 	if (el.inert === true) {
 		el.inert = false;
 	}
 
 	const highestZIndexElement = getHighestZIndexElement();
 
-	if (el.parentElement != null && el !== window.document.body) {
-		el.parentElement.childNodes.forEach((siblingNode) => {
+	const parentEl = el.parentElement;
+	if (parentEl != null && el !== window.document.body) {
+		parentEl.childNodes.forEach((siblingNode) => {
 			const siblingEl = getHTMLElementOrNull(siblingNode);
 			if (!siblingEl) return;
-			if (
-				siblingEl !== el &&
-				(
-					highestZIndexElement == null ||
-					siblingEl === highestZIndexElement.el ||
-					siblingEl.contains(highestZIndexElement.el)
-				)
-			) {
-				siblingEl.inert = false;
-			} else if (
-				highestZIndexElement != null &&
+			// Only siblings along the active modal's ancestor path need blocking.
+			// Below another dialog, clear the old child trap's inert state and let
+			// that dialog's outer ancestor block it while a higher modal is open.
+			siblingEl.inert = highestZIndexElement != null &&
+				parentEl !== highestZIndexElement.el &&
+				parentEl.contains(highestZIndexElement.el) &&
 				siblingEl !== highestZIndexElement.el &&
 				!siblingEl.contains(highestZIndexElement.el) &&
-				!ignoreElements.includes(siblingEl.tagName.toLowerCase())
-			) {
-				siblingEl.inert = true;
-			} else {
-				siblingEl.inert = false;
-			}
+				!ignoreElements.includes(siblingEl.tagName.toLowerCase());
 		});
-		releaseFocusTrap(el.parentElement);
+		releaseFocusTrap(parentEl, true);
 	}
 }
 

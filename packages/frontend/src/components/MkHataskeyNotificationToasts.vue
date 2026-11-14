@@ -2,6 +2,7 @@
 <template>
 <Teleport :to="integrated && target ? target : 'body'">
 	<TransitionGroup
+		ref="stack"
 		tag="div" :class="$style.stack" :data-integrated="integrated" :data-mobile="context.mobile.value" :css="motion"
 		:enterActiveClass="$style.enterActive" :leaveActiveClass="$style.leaveActive" :enterFromClass="$style.enterFrom" :leaveToClass="$style.leaveTo" :moveClass="$style.move"
 		aria-live="polite" aria-relevant="additions" :aria-label="i18n.ts.notifications"
@@ -17,13 +18,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue';
 import type { entities } from 'cherrypick-js';
 import type { HataskeyNotificationToasts } from '@/utility/hataskey-notification-toast.js';
 import { getNotificationPageContext, getToastDuration } from '@/utility/hataskey-notification-toast.js';
 import MkHataskeyNotificationToast from '@/components/MkHataskeyNotificationToast.vue';
 import MkNotificationToastRing from '@/components/MkNotificationToastRing.vue';
 import { notificationToastsSuppressed } from '@/utility/notification-toast-suppression.js';
+import { isOutsideActiveFocusTrap } from '@/utility/focus-trap.js';
 import { prefer } from '@/preferences.js';
 import { i18n } from '@/i18n.js';
 
@@ -36,6 +38,13 @@ const integrated = computed<boolean>(previous => {
 	if (!target.value) return false;
 	return context.items.value.length === 0 ? (previous ?? false) : context.integrated.value;
 });
+const stack = useTemplateRef<{ $el: HTMLElement }>('stack');
+watch(() => integrated.value && target.value ? target.value : null, () => {
+	const element = stack.value?.$el;
+	// A body-level stack can be made inert before moving into a dialog. Moving
+	// the DOM node preserves that flag; clear it only inside the active boundary.
+	if (element && !isOutsideActiveFocusTrap(element)) element.inert = false;
+}, { flush: 'post' });
 const active = computed(() => context.items.value[0]);
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reducedMotion = ref(reducedMotionQuery.matches);

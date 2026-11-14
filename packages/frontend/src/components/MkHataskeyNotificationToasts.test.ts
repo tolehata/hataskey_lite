@@ -16,6 +16,7 @@ import MkToast from '@/components/MkToast.vue';
 import MkTimelineNewNotesContent from '@/components/MkTimelineNewNotesContent.vue';
 import { createHataskeyTimelineNewNotes, useRetainedHataskeyTimelineNewNotes } from '@/utility/hataskey-timeline-new-notes.js';
 import { i18n } from '@/i18n.js';
+import { focusTrap } from '@/utility/focus-trap.js';
 import simpleSource from '@/ui/simple.vue?raw';
 
 vi.mock('@/preferences.js', async () => {
@@ -144,6 +145,10 @@ function mount(mobile = false, navbar = true, withNewNotes = false, preloaded = 
 	app.config.globalProperties.$style = { newNotesViewport: 'new-notes-viewport', newNotesContent: 'new-notes-content', newNotesButton: 'new-notes-button' };
 	app.mount(root);
 	return { context, bar, target, visible, newNotes, updateNewNotes, showNewNotes };
+}
+
+function isInert(element: HTMLElement): boolean {
+	return element.inert === true || (element.parentElement != null && isInert(element.parentElement));
 }
 
 describe('Hataskey notification host', () => {
@@ -494,6 +499,115 @@ describe('Hataskey notification host', () => {
 			release();
 			root.remove();
 			pageBar.remove();
+		}
+	});
+	it.each([true, false])('keeps the close button operable after a body toast enters the active modal (existing=%s)', async (existing) => {
+		const { context, bar } = mount(false, false, false, false, false);
+		if (existing) context.enqueueStatus('分野を保存しました', 0);
+		await nextTick();
+		const stack = window.document.querySelector<HTMLElement>('[aria-live="polite"]');
+		if (!stack) throw new Error('Missing toast stack');
+		expect(stack.parentElement).toBe(window.document.body);
+		const modal = window.document.createElement('section');
+		modal.style.zIndex = '2000';
+		const target = window.document.createElement('div');
+		modal.append(target);
+		window.document.body.append(modal);
+		const trap = focusTrap(modal);
+		let release: (() => void) | undefined;
+		try {
+			// Real focus trapping disables the body-level stack before Teleport moves it.
+			expect(stack.inert).toBe(true);
+			expect(bar.inert).toBe(true);
+			release = context.registerSurface({ active: ref(true), target: ref(target), outline: ref(modal), animations: ref(false) });
+			if (!existing) context.enqueueStatus('分野を保存しました', 0);
+			await nextTick();
+			expect(stack.parentElement).toBe(target);
+			expect(isInert(stack)).toBe(false);
+			expect(bar.inert).toBe(true);
+			const close = target.querySelector<HTMLButtonElement>('article > button');
+			if (!close) throw new Error('Missing toast close button');
+			close.click();
+			await nextTick();
+			expect(context.items.value).toEqual([]);
+			expect(target.querySelector('article')).toBeNull();
+		} finally {
+			release?.();
+			trap.release();
+		}
+	});
+	it('preserves background inertness when a toast moves through a lower modal surface', async () => {
+		const { context, bar } = mount(false, false, false, false, false);
+		context.enqueueStatus('分野を保存しました', 0);
+		await nextTick();
+		const stack = window.document.querySelector<HTMLElement>('[aria-live="polite"]');
+		if (!stack) throw new Error('Missing toast stack');
+		const lower = window.document.createElement('section');
+		lower.style.zIndex = '1000';
+		const lowerTarget = window.document.createElement('div');
+		lower.append(lowerTarget);
+		const upper = window.document.createElement('section');
+		upper.style.zIndex = '2000';
+		const upperTarget = window.document.createElement('div');
+		upper.append(upperTarget);
+		window.document.body.append(lower, upper);
+		const lowerTrap = focusTrap(lower);
+		const upperTrap = focusTrap(upper);
+		let releaseLower: (() => void) | undefined;
+		let releaseUpper: (() => void) | undefined;
+		try {
+			expect(stack.inert).toBe(true);
+			releaseLower = context.registerSurface({ active: ref(true), target: ref(lowerTarget), outline: ref(lower), animations: ref(false) });
+			await nextTick();
+			expect(stack.parentElement).toBe(lowerTarget);
+			expect(stack.inert).toBe(true);
+			expect(isInert(stack)).toBe(true);
+			releaseUpper = context.registerSurface({ active: ref(true), target: ref(upperTarget), outline: ref(upper), animations: ref(false) });
+			await nextTick();
+			expect(stack.parentElement).toBe(upperTarget);
+			expect(isInert(stack)).toBe(false);
+			expect(lower.inert).toBe(true);
+			expect(bar.inert).toBe(true);
+		} finally {
+			releaseUpper?.();
+			releaseLower?.();
+			upperTrap.release();
+			lowerTrap.release();
+		}
+	});
+	it('restores dismissal in the navbar after releasing the modal without unlocking its background early', async () => {
+		const { context, bar, target: navbarTarget, visible } = mount(false, false);
+		context.enqueueStatus('分野を保存しました', 0);
+		await nextTick();
+		const stack = window.document.querySelector<HTMLElement>('[aria-live="polite"]');
+		if (!stack) throw new Error('Missing toast stack');
+		const modal = window.document.createElement('section');
+		modal.style.zIndex = '2000';
+		const target = window.document.createElement('div');
+		modal.append(target);
+		window.document.body.append(modal);
+		const trap = focusTrap(modal);
+		const release = context.registerSurface({ active: ref(true), target: ref(target), outline: ref(modal), animations: ref(false) });
+		try {
+			await nextTick();
+			expect(isInert(stack)).toBe(false);
+			visible.value = true;
+			release();
+			await nextTick();
+			expect(stack.parentElement).toBe(navbarTarget);
+			expect(bar.inert).toBe(true);
+			expect(isInert(stack)).toBe(true);
+			trap.release();
+			expect(isInert(stack)).toBe(false);
+			const close = navbarTarget.querySelector<HTMLButtonElement>('article > button');
+			if (!close) throw new Error('Missing toast close button');
+			close.click();
+			await nextTick();
+			expect(context.items.value).toEqual([]);
+			expect(navbarTarget.querySelector('article')).toBeNull();
+		} finally {
+			release();
+			trap.release();
 		}
 	});
 	it.each([true, false])('expires at five seconds even without animation frames (mobile=%s)', async (mobile) => {
