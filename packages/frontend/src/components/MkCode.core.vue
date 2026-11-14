@@ -55,6 +55,7 @@ const html = computed(() => highlighter.codeToHtml(props.code, {
 
 async function fetchLanguage(to: string): Promise<void> {
 	const language = to as BundledLanguage;
+	let resolvedLang: BundledLanguage | 'aiscript' = language;
 
 	// Check for the loaded languages, and load the language if it's not loaded yet.
 	if (!highlighter.getLoadedLanguages().includes(language)) {
@@ -66,20 +67,23 @@ async function fetchLanguage(to: string): Promise<void> {
 		if (bundles.length > 0) {
 			if (_DEV_) console.log(`Loading language: ${language}`);
 			await highlighter.loadLanguage(bundles[0].import);
-			codeLang.value = language;
 		} else {
-			codeLang.value = 'js';
+			resolvedLang = 'js';
 		}
-	} else {
-		codeLang.value = language;
 	}
+
+	// Ignore a language that finished loading after the component was reused.
+	if (props.lang !== to) return;
+	codeLang.value = resolvedLang;
 }
 
 watch(() => props.lang, (to) => {
-	if (codeLang.value === to || !to) return;
-	return new Promise((resolve) => {
-		fetchLanguage(to).then(() => resolve);
-	});
+	if (!to) {
+		codeLang.value = 'js';
+		return;
+	}
+	if (codeLang.value === to) return;
+	return fetchLanguage(to);
 }, { immediate: true });
 </script>
 

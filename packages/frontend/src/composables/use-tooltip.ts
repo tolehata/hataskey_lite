@@ -7,7 +7,7 @@ import { ref, watch, onBeforeUnmount } from 'vue';
 import type { Ref } from 'vue';
 
 export function useTooltip(
-	elRef: Ref<HTMLElement | { $el: HTMLElement } | null | undefined>,
+	elRef: Ref<HTMLElement | { $el: HTMLElement | null } | null | undefined>,
 	onShow: (showing: Ref<boolean>) => void,
 	delay = 300,
 ): void {
@@ -86,20 +86,41 @@ export function useTooltip(
 		}, 1200);
 	};
 
-	const stop = watch(elRef, () => {
-		if (elRef.value) {
-			stop();
-			const el = elRef.value instanceof Element ? elRef.value : elRef.value.$el;
-			el.addEventListener('mouseover', onMouseover, { passive: true });
-			el.addEventListener('mouseleave', onMouseleave, { passive: true });
-			// タッチ開始から合成 click までに非同期取得とツールチップDOM追加を
-			// 挟まない。iOSではこの途中変更がclick対象を失わせることがあるため、
-			// タッチでは実操作を必ず優先する。
-			el.addEventListener('touchstart', cancelTouchTooltip, { passive: true });
-			el.addEventListener('touchend', cancelTouchTooltip, { passive: true });
-			el.addEventListener('touchcancel', cancelTouchTooltip, { passive: true });
-			el.addEventListener('click', close, { passive: true });
+	const addListeners = (el: HTMLElement) => {
+		el.addEventListener('mouseover', onMouseover, { passive: true });
+		el.addEventListener('mouseleave', onMouseleave, { passive: true });
+		// タッチ開始から合成 click までに非同期取得とツールチップDOM追加を
+		// 挟まない。iOSではこの途中変更がclick対象を失わせることがあるため、
+		// タッチでは実操作を必ず優先する。
+		el.addEventListener('touchstart', cancelTouchTooltip, { passive: true });
+		el.addEventListener('touchend', cancelTouchTooltip, { passive: true });
+		el.addEventListener('touchcancel', cancelTouchTooltip, { passive: true });
+		el.addEventListener('click', close, { passive: true });
+	};
+
+	const removeListeners = (el: HTMLElement) => {
+		el.removeEventListener('mouseover', onMouseover);
+		el.removeEventListener('mouseleave', onMouseleave);
+		el.removeEventListener('touchstart', cancelTouchTooltip);
+		el.removeEventListener('touchend', cancelTouchTooltip);
+		el.removeEventListener('touchcancel', cancelTouchTooltip);
+		el.removeEventListener('click', close);
+	};
+
+	let boundEl: HTMLElement | null = null;
+	// Components whose root can change expose a reactive DOM ref as $el, like MkA.
+	watch(() => {
+		const target = elRef.value;
+		const candidate = target == null ? null : target instanceof Element ? target : target.$el;
+		return candidate instanceof HTMLElement ? candidate : null;
+	}, el => {
+		if (el === boundEl) return;
+		if (boundEl != null) {
+			removeListeners(boundEl);
+			onMouseleave();
 		}
+		boundEl = el;
+		if (boundEl != null) addListeners(boundEl);
 	}, {
 		immediate: true,
 		flush: 'post',
@@ -107,15 +128,13 @@ export function useTooltip(
 
 	onBeforeUnmount(() => {
 		window.clearTimeout(ignoreMouseoverTimer);
+		window.clearTimeout(timeoutId);
+		window.clearInterval(autoHidingTimer);
+		isHovering = false;
 		close();
-		if (elRef.value) {
-			const el = elRef.value instanceof Element ? elRef.value : elRef.value.$el;
-			el.removeEventListener('mouseover', onMouseover);
-			el.removeEventListener('mouseleave', onMouseleave);
-			el.removeEventListener('touchstart', cancelTouchTooltip);
-			el.removeEventListener('touchend', cancelTouchTooltip);
-			el.removeEventListener('touchcancel', cancelTouchTooltip);
-			el.removeEventListener('click', close);
+		if (boundEl != null) {
+			removeListeners(boundEl);
+			boundEl = null;
 		}
 	});
 }

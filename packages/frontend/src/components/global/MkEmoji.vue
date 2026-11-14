@@ -4,16 +4,16 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<img v-if="shouldMute" :class="$style.root" src="/client-assets/unknown.png" :alt="props.emoji" decoding="async" @pointerenter="computeTitle" @click.stop="onClick"/>
+<img v-if="shouldMute" ref="el" :class="$style.root" src="/client-assets/unknown.png" :alt="props.emoji" decoding="async" @pointerenter="computeTitle" @click.stop="onClick"/>
 <!-- 旗鯖fork: twemoji/fluent-emoji の SVG/PNG が同梱されていない絵文字 (例: 新しい Unicode の
      1f985 / 1f359 / 1f979 等) は 404 し、壊れた画像アイコンが表示されてしまう。img の読み込み
      失敗時 (@error) は native (システムフォント) 絵文字描画にフォールバックする。 -->
-<img v-else-if="!useOsNativeEmojis && !imgLoadError" :class="$style.root" :src="url" :alt="props.emoji" decoding="async" @error="imgLoadError = true" @pointerenter="computeTitle" @click.stop="onClick"/>
-<span v-else :alt="props.emoji" @pointerenter="computeTitle" @click.stop="onClick">{{ colorizedNativeEmoji }}</span>
+<img v-else-if="!useOsNativeEmojis && !imgLoadError" ref="el" :class="$style.root" :src="url" :alt="props.emoji" decoding="async" @error="imgLoadError = true" @pointerenter="computeTitle" @click.stop="onClick"/>
+<span v-else ref="el" :alt="props.emoji" @pointerenter="computeTitle" @click.stop="onClick">{{ colorizedNativeEmoji }}</span>
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, ref, watch } from 'vue';
+import { computed, inject, ref, useTemplateRef, watch } from 'vue';
 import { colorizeEmoji, getEmojiName } from '@@/js/emojilist.js';
 import { char2fluentEmojiFilePath, char2twemojiFilePath } from '@@/js/emoji-base.js';
 import type { MenuItem } from '@/types/menu.js';
@@ -33,6 +33,9 @@ const props = defineProps<{
 	ignoreMuted?: boolean;
 }>();
 
+const el = useTemplateRef('el');
+defineExpose({ $el: el });
+
 const react = inject(DI.mfmEmojiReactCallback, null);
 
 // 旗鯖fork: char2path をリアクティブに (prefer.r.emojiStyle を購読する computed)。
@@ -50,7 +53,7 @@ const url = computed(() => char2path.value(props.emoji));
 const imgLoadError = ref(false);
 watch(() => props.emoji, () => { imgLoadError.value = false; });
 const colorizedNativeEmoji = computed(() => colorizeEmoji(props.emoji));
-const isMuted = checkMutedEmoji(props.emoji);
+const isMuted = checkMutedEmoji(() => props.emoji);
 const shouldMute = computed(() => isMuted.value && !props.ignoreMuted);
 
 // Searching from an array with 2000 items for every emoji felt like too energy-consuming, so I decided to do it lazily on pointerenter
@@ -58,42 +61,44 @@ function computeTitle(event: PointerEvent): void {
 	(event.target as HTMLElement).title = getEmojiName(props.emoji);
 }
 
-function mute() {
+function mute(targetEmoji: string) {
 	os.confirm({
 		type: 'question',
-		title: i18n.tsx.muteX({ x: props.emoji }),
+		title: i18n.tsx.muteX({ x: targetEmoji }),
 	}).then(({ canceled }) => {
 		if (canceled) {
 			return;
 		}
-		muteEmoji(props.emoji);
+		muteEmoji(targetEmoji);
 	});
 }
 
-function unmute() {
+function unmute(targetEmoji: string) {
 	os.confirm({
 		type: 'question',
-		title: i18n.tsx.unmuteX({ x: props.emoji }),
+		title: i18n.tsx.unmuteX({ x: targetEmoji }),
 	}).then(({ canceled }) => {
 		if (canceled) {
 			return;
 		}
-		unmuteEmoji(props.emoji);
+		unmuteEmoji(targetEmoji);
 	});
 }
 
 function onClick(ev: MouseEvent) {
 	if (props.menu) {
+		// Keep the opened menu and its confirmation bound to the displayed emoji.
+		const targetEmoji = props.emoji;
 		const menuItems: MenuItem[] = [];
 
 		menuItems.push({
 			type: 'label',
-			text: props.emoji,
+			text: targetEmoji,
 		}, {
 			text: i18n.ts.copy,
 			icon: 'ti ti-copy',
 			action: () => {
-				copyToClipboard(props.emoji);
+				copyToClipboard(targetEmoji);
 			},
 		});
 
@@ -102,7 +107,7 @@ function onClick(ev: MouseEvent) {
 				text: i18n.ts.doReaction,
 				icon: 'ti ti-mood-plus',
 				action: () => {
-					react(props.emoji);
+					react(targetEmoji);
 				},
 			});
 		}
@@ -113,13 +118,13 @@ function onClick(ev: MouseEvent) {
 			text: i18n.ts.emojiUnmute,
 			icon: 'ti ti-mood-smile',
 			action: () => {
-				unmute();
+				unmute(targetEmoji);
 			},
 		} : {
 			text: i18n.ts.emojiMute,
 			icon: 'ti ti-mood-off',
 			action: () => {
-				mute();
+				mute(targetEmoji);
 			},
 		});
 
@@ -127,7 +132,7 @@ function onClick(ev: MouseEvent) {
 			text: i18n.ts.addToEmojiPalette,
 			icon: 'ti ti-palette',
 			action: () => {
-				addToEmojiPalette(props.emoji);
+				addToEmojiPalette(targetEmoji);
 			},
 		});
 

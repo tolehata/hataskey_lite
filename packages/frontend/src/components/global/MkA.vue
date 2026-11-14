@@ -36,7 +36,8 @@ const props = withDefaults(defineProps<{
 	noteClick: false,
 });
 
-const behavior = props.behavior ?? inject<MkABehavior>('linkNavigationBehavior', null);
+const injectedBehavior = inject<MkABehavior>('linkNavigationBehavior', null);
+const behavior = computed(() => props.behavior ?? injectedBehavior);
 
 const el = useTemplateRef('el');
 
@@ -57,32 +58,33 @@ const active = computed(() => {
 function onContextmenu(ev) {
 	const selection = window.getSelection();
 	if (selection && selection.toString() !== '') return;
+	const targetTo = props.to;
 	os.contextMenu([{
 		type: 'label',
-		text: props.to,
+		text: targetTo,
 	}, {
 		icon: 'ti ti-app-window',
 		text: i18n.ts.openInWindow,
 		action: () => {
-			os.pageWindow(props.to);
+			os.pageWindow(targetTo);
 		},
 	}, {
 		icon: 'ti ti-player-eject',
 		text: i18n.ts.showInPage,
 		action: () => {
-			router.pushByPath(props.to, 'forcePage');
+			router.pushByPath(targetTo, 'forcePage');
 		},
 	}, { type: 'divider' }, {
 		icon: 'ti ti-external-link',
 		text: i18n.ts.openInNewTab,
 		action: () => {
-			window.open(props.to, '_blank', 'noopener');
+			window.open(targetTo, '_blank', 'noopener');
 		},
 	}, {
 		icon: 'ti ti-link',
 		text: i18n.ts.copyLink,
 		action: () => {
-			copyToClipboard(`${url}${props.to}`, 'link');
+			copyToClipboard(`${url}${targetTo}`, 'link');
 		},
 	}], ev);
 }
@@ -99,12 +101,12 @@ function nav(ev: MouseEvent) {
 
 	ev.preventDefault();
 
-	if (behavior === 'browser') {
+	if (behavior.value === 'browser') {
 		window.location.href = props.to;
 		return;
 	}
 
-	if (behavior === 'window') {
+	if (behavior.value === 'window') {
 		return openWindow();
 	}
 
