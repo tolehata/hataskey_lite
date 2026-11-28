@@ -32,6 +32,7 @@ import { popup } from '@/os.js';
 import { openFavoriteFolderPicker, removeFavoriteNote } from '@/utility/favorite-folders.js';
 import { requestNoteActionConfirmation } from '@/utility/note-action-confirmation.js';
 import { canAutoRenoteNote, editAutoRenote } from '@/utility/auto-renote.js';
+import { buildVisibilityCopyRequest } from '@/utility/note-visibility-copy.js';
 
 export async function getNoteClipMenu(props: {
 	note: Misskey.entities.Note;
@@ -435,6 +436,14 @@ export function getNoteMenu(props: {
 			icon: 'ti ti-copy',
 			text: i18n.ts.copyContent,
 			action: copyContent,
+		});
+
+		// 旗鯖fork(2026-11-26): 公開範囲のコピー。表示中の UI S・タイムラインの投稿欄が受け取り、なければ投稿フォームを開く。
+		// 2026-11-27 利用者の指示: 設定に関係なくいつも出す（設定はボタン列のコピーボタンだけを切り替える）
+		menuItems.push({
+			icon: 'ti ti-copy',
+			text: i18n.ts._hata._copyVisibility.title,
+			action: () => { void os.post(buildVisibilityCopyRequest(appearNote)); },
 		}, {
 			icon: 'ti ti-qrcode',
 			text: i18n.ts.getQRCode,

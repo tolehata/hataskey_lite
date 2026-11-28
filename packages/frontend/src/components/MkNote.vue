@@ -62,7 +62,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 	</div>
 	<div v-else-if="renoteCollapsed || replyCollapsed" :class="$style.collapsedRenoteTarget">
 		<MkAvatar v-if="!prefer.s.hideAvatarsInNote" :class="$style.collapsedRenoteTargetAvatar" :user="appearNote.user" link preview/>
-		<Mfm :text="getNoteSummary(appearNote)" :plain="true" :nowrap="true" :author="appearNote.user" :nyaize="'respect'" :class="[$style.collapsedRenoteTargetText, { [$style.showReplyTargetNoteInSemiTransparent]: prefer.s.showReplyTargetNoteInSemiTransparent }]" @click="renoteCollapsed ? renoteCollapsed = false : replyCollapsed ? replyCollapsed = false : ''"/>
+		<MkNoteSummary :note="appearNote" nyaize="respect" :class="[$style.collapsedRenoteTargetText, { [$style.showReplyTargetNoteInSemiTransparent]: prefer.s.showReplyTargetNoteInSemiTransparent }]" @click="renoteCollapsed ? renoteCollapsed = false : replyCollapsed ? replyCollapsed = false : ''"/>
 	</div>
 	<article v-else :class="$style.article" :style="{ cursor: expandOnNoteClick ? 'pointer' : '', paddingTop: prefer.s.showSubNoteFooterButton && appearNote.reply && (!renoteCollapsed && !replyCollapsed && ((!notification && (forceShowReplyTargetNote || prefer.s.showReplyTargetNote)) || (notification && prefer.s.showReplyInNotification))) ? '14px' : '' }" @click.stop="noteClick" @dblclick.stop="noteDblClick" @contextmenu.stop="onContextmenu">
 		<div :class="$style.bubbleBody">
@@ -96,6 +96,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 						<Mfm
 							v-if="appearNote.cw != ''"
 							:text="appearNote.cw"
+							:emojiUrls="appearNote.emojis"
 							:author="appearNote.user"
 							:nyaize="prefer.s.disableNyaize || noNyaize ? false : 'respect'"
 							:enableEmojiMenu="!!$i"
@@ -172,6 +173,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<Mfm
 					v-if="appearNote.cw != ''"
 					:text="appearNote.cw"
+					:emojiUrls="appearNote.emojis"
 					:author="appearNote.user"
 					:nyaize="prefer.s.disableNyaize || noNyaize ? false : 'respect'"
 					:enableEmojiMenu="!!$i"
@@ -296,6 +298,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<button v-if="prefer.s.showMoreButtonInNoteFooter" ref="menuButton" v-tooltip="i18n.ts.more" :class="$style.footerButton" class="_button" @click.stop="showMenu()">
 					<i class="ti ti-dots"></i>
 				</button>
+				<!-- 旗鯖fork(2026-11-27 利用者の指示): 設定「公開範囲のコピー」をオンにすると、ボタン列の右端に出す -->
+				<button v-if="$i && prefer.s.showCopyVisibilityButtonInNoteFooter" v-tooltip="i18n.ts._hata._copyVisibility.title" :class="$style.footerButton" class="_button" @click.stop="copyVisibility()">
+					<i class="ti ti-copy"></i>
+				</button>
 			</footer>
 		</div>
 		</div>
@@ -342,7 +348,7 @@ import { ref as vueRef } from 'vue';
 </script>
 
 <script lang="ts" setup>
-import { computed, inject, onMounted, onUnmounted, ref, useTemplateRef, watch, provide } from 'vue';
+import { computed, inject, onMounted, onUnmounted, ref, shallowReactive, useTemplateRef, watch, provide } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'cherrypick-js';
 import { isLink } from '@@/js/is-link.js';
@@ -379,11 +385,12 @@ import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { getAbuseNoteMenu, getCopyNoteLinkMenu, getNoteClipMenu, getNoteMenu, getRenoteMenu, getRenoteOnly, getQuoteMenu } from '@/utility/get-note-menu.js';
+import { buildVisibilityCopyRequest } from '@/utility/note-visibility-copy.js';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 import { deepClone } from '@/utility/clone.js';
 import { useTooltip } from '@/composables/use-tooltip.js';
 import { claimAchievement } from '@/utility/achievements.js';
-import { getNoteSummary } from '@/utility/get-note-summary.js';
+import MkNoteSummary from '@/components/MkNoteSummary.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import { isEnabledUrlPreview } from '@/utility/url-preview.js';
@@ -467,7 +474,7 @@ if (noteViewInterruptors.length > 0) {
 }
 
 const isRenote = Misskey.note.isPureRenote(note);
-const appearNote = getAppearNote(note) ?? note;
+const appearNote = shallowReactive(getAppearNote(note) ?? note);
 const { $note: $appearNote, subscribe: subscribeManuallyToNoteCapture } = useNoteCapture({
 	note: appearNote,
 	parentNote: note,
@@ -486,14 +493,20 @@ const quoteButton = useTemplateRef('quoteButton');
 const clipButton = useTemplateRef('clipButton');
 const galleryEl = useTemplateRef('galleryEl');
 const isMyRenote = $i && ($i.id === note.userId);
-const showContent = ref(false);
+const showContent = ref(prefer.s.alwaysShowCw);
+watch(() => appearNote.cw, () => { showContent.value = prefer.s.alwaysShowCw; });
 const parsed = computed(() => appearNote.text ? parseMfmCached(appearNote.text) : null);
 const urls = computed(() => parsed.value ? extractUrlFromMfm(parsed.value).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null);
-const isLong = shouldCollapsed(appearNote, urls.value ?? []);
-const isMFM = shouldMfmCollapsed(appearNote);
-const collapsed = ref(appearNote.cw == null && ((isLong && prefer.s.collapseLongNoteContent) || (isMFM && prefer.s.collapseDefault) || ((appearNote.files?.length ?? 0) > 0 && prefer.s.allMediaNoteCollapse)));
+const isLong = computed(() => shouldCollapsed(appearNote, urls.value ?? []));
+const isMFM = computed(() => shouldMfmCollapsed(appearNote));
+const initiallyCollapsed = computed(() => appearNote.cw == null && ((isLong.value && prefer.s.collapseLongNoteContent) || (isMFM.value && prefer.s.collapseDefault) || ((appearNote.files?.length ?? 0) > 0 && prefer.s.allMediaNoteCollapse)));
+const collapsed = ref(initiallyCollapsed.value);
+watch(initiallyCollapsed, value => { collapsed.value = value; });
 const muted = ref(checkMute(appearNote, $i?.mutedWords));
-const hardMuted = ref(props.withHardMute && checkMute(appearNote, $i?.hardMutedWords, true));
+const hardMuted = computed(() => props.withHardMute && checkMute(appearNote, $i?.hardMutedWords, true));
+watch([() => appearNote.text, () => appearNote.cw], () => {
+	muted.value = checkMute(appearNote, $i?.mutedWords);
+});
 // 旗鯖fork: bot ユーザーの投稿をタイムラインから非表示 (許可リストで例外指定可能)。
 //   isBot=true かつ botAllowlist に userId が無い かつ hideBotsInTimeline=true → 非表示。
 //   通知/通知ページや個別ノート表示など、通知系のコンテキストでは非表示にしないよう
@@ -614,7 +627,7 @@ const keymap = {
 			replyCollapsed.value = false;
 		} else if (appearNote.cw != null) {
 			showContent.value = !showContent.value;
-		} else if (isLong || isMFM) {
+		} else if (isLong.value || isMFM.value) {
 			collapsed.value = !collapsed.value;
 		}
 	},
@@ -697,8 +710,6 @@ if (!props.mock) {
 		});
 	}
 }
-
-if (prefer.s.alwaysShowCw) showContent.value = true;
 
 watch(() => viewTextSource.value, () => {
 	collapsed.value = false;
@@ -973,6 +984,17 @@ async function clip(): Promise<void> {
 	}
 
 	os.popupMenu(await getNoteClipMenu({ note: note, currentClip: currentClip?.value }), clipButton.value).then(focus);
+}
+
+// 旗鯖fork(2026-11-27): ボタン列の「公開範囲のコピー」。「…」メニューの項目と同じく、表示中のノートの公開範囲で投稿を始める
+function copyVisibility(): void {
+	haptic();
+
+	if (props.mock) {
+		return;
+	}
+
+	void os.post(buildVisibilityCopyRequest(appearNote));
 }
 
 function showRenoteMenu(): void {
@@ -1655,7 +1677,7 @@ function emitUpdReaction(emoji: string, delta: number) {
      一律で `--htk-glass-card-opacity` が反映される。
      ダーク/ライトで accent tint 濃度を出し分け (18%/8%)。 -->
 <style lang="scss">
-html.hataGlassUi article {
+html.hataGlassUi article:not(:where([data-welcome-peek] *)) {
 	border-radius: 20px;
 	background: color-mix(in srgb,
 		color-mix(in srgb, var(--MI_THEME-accent) 18%, var(--MI_THEME-panel))
@@ -1667,7 +1689,7 @@ html.hataGlassUi article {
 	-webkit-backdrop-filter: var(--MI-blur, blur(22px)) saturate(1.6);
 	backdrop-filter: var(--MI-blur, blur(22px)) saturate(1.6);
 }
-html[data-color-scheme=light].hataGlassUi article {
+html[data-color-scheme=light].hataGlassUi article:not(:where([data-welcome-peek] *)) {
 	background: color-mix(in srgb,
 		color-mix(in srgb, var(--MI_THEME-accent) 8%, var(--MI_THEME-panel))
 		var(--htk-glass-card-opacity, 55%),

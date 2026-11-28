@@ -15,6 +15,7 @@ import type { Plugin } from '@/plugin.js';
 import type { DeviceKind } from '@/utility/device-kind.js';
 import type { DeckProfile } from '@/deck.js';
 import type { WatermarkPreset } from '@/utility/watermark.js';
+import { basicTimelineIconClass } from '@/utility/timeline-icons.js';
 import { genId } from '@/utility/id.js';
 import { DEFAULT_DEVICE_KIND } from '@/utility/device-kind.js';
 import { deepEqual } from '@/utility/deep-equal.js';
@@ -302,6 +303,10 @@ export const PREF_DEF = definePreferences({
 		default: false,
 	},
 	showClipButtonInNoteFooter: {
+		default: false,
+	},
+	// 旗鯖fork(2026-11-26): ノートのボタン列の右端に「公開範囲のコピー」のボタンを出す（初期はオフ。「…」メニューの項目はいつも出る）
+	showCopyVisibilityButtonInNoteFooter: {
 		default: false,
 	},
 	reactionsDisplaySize: {
@@ -867,8 +872,8 @@ export const PREF_DEF = definePreferences({
 		default: [
 			{ id: 'following', icon: 'ti ti-home', label: 'ホーム', visible: true },
 			{ id: 'local', icon: 'ti ti-planet', label: 'ローカル', visible: true },
-			{ id: 'social', icon: 'ti ti-users', label: 'ソーシャル', visible: false },
-			{ id: 'mixed', icon: 'ti ti-universe', label: 'グローバル', visible: true },
+			{ id: 'social', icon: basicTimelineIconClass('social'), label: 'ソーシャル', visible: false },
+			{ id: 'mixed', icon: basicTimelineIconClass('global'), label: 'グローバル', visible: true },
 		] as { id: string; icon: string; label: string; visible: boolean }[],
 	},
 	'simpleUi.bottomNav': {

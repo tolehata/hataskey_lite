@@ -129,6 +129,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					v-if="appearNote.cw != ''"
 					style="margin-right: 8px;"
 					:text="appearNote.cw"
+					:emojiUrls="appearNote.emojis"
 					:author="appearNote.user"
 					:nyaize="prefer.s.disableNyaize || noNyaize ? false : 'respect'"
 					:enableEmojiMenu="!!$i"
@@ -249,6 +250,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="prefer.s.showMoreButtonInNoteFooter" ref="menuButton" v-tooltip="i18n.ts.more" class="_button" :class="$style.noteFooterButton" @click="showMenu()">
 				<i class="ti ti-dots"></i>
 			</button>
+			<!-- 旗鯖fork(2026-11-27 利用者の指示): 設定「公開範囲のコピー」をオンにすると、ボタン列の右端に出す -->
+			<button v-if="$i && prefer.s.showCopyVisibilityButtonInNoteFooter" v-tooltip="i18n.ts._hata._copyVisibility.title" class="_button" :class="$style.noteFooterButton" @click="copyVisibility()">
+				<i class="ti ti-copy"></i>
+			</button>
 		</footer>
 	</article>
 	<div :class="$style.tabs">
@@ -331,7 +336,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, markRaw, onMounted, provide, ref, useTemplateRef } from 'vue';
+import { computed, inject, markRaw, onMounted, provide, ref, shallowReactive, useTemplateRef, watch } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'cherrypick-js';
 import { isLink } from '@@/js/is-link.js';
@@ -365,6 +370,7 @@ import { extractUrlFromMfm } from '@/utility/extract-url-from-mfm.js';
 import { $i } from '@/i.js';
 import { i18n } from '@/i18n.js';
 import { getAbuseNoteMenu, getNoteClipMenu, getNoteMenu, getRenoteMenu, getRenoteOnly } from '@/utility/get-note-menu.js';
+import { buildVisibilityCopyRequest } from '@/utility/note-visibility-copy.js';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
 import { useNoteRemoval } from '@/composables/use-note-removal.js';
 import { deepClone } from '@/utility/clone.js';
@@ -424,7 +430,7 @@ if (noteViewInterruptors.length > 0) {
 }
 
 const isRenote = Misskey.note.isPureRenote(note);
-const appearNote = getAppearNote(note) ?? note;
+const appearNote = shallowReactive(getAppearNote(note) ?? note);
 const { $note: $appearNote, subscribe: subscribeManuallyToNoteCapture } = useNoteCapture({
 	note: appearNote,
 	parentNote: note,
@@ -441,11 +447,15 @@ const quoteButton = useTemplateRef('quoteButton');
 const clipButton = useTemplateRef('clipButton');
 const galleryEl = useTemplateRef('galleryEl');
 const isMyRenote = $i && ($i.id === note.userId);
-const showContent = ref(false);
+const showContent = ref(prefer.s.alwaysShowCw);
+watch(() => appearNote.cw, () => { showContent.value = prefer.s.alwaysShowCw; });
 const isDeleted = ref(false);
 const muted = ref($i ? checkWordMute(appearNote, $i, $i.mutedWords) : false);
-const parsed = appearNote.text ? parseMfmCached(appearNote.text) : null;
-const urls = parsed ? extractUrlFromMfm(parsed).filter((url) => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : null;
+watch([() => appearNote.text, () => appearNote.cw], () => {
+	muted.value = $i ? checkWordMute(appearNote, $i, $i.mutedWords) : false;
+});
+const parsed = computed(() => appearNote.text ? parseMfmCached(appearNote.text) : null);
+const urls = computed(() => parsed.value ? extractUrlFromMfm(parsed.value).filter(url => appearNote.renote?.url !== url && appearNote.renote?.uri !== url) : []);
 const showTicker = (prefer.s.instanceTicker === 'always') || (prefer.s.instanceTicker === 'remote' && appearNote.user.instance);
 const conversation = ref<Misskey.entities.Note[]>([]);
 const replies = ref<Misskey.entities.Note[]>([]);
@@ -570,8 +580,6 @@ if (appearNote.reactionAcceptance === 'likeOnly') {
 		});
 	});
 }
-
-if (prefer.s.alwaysShowCw) showContent.value = true;
 
 async function renote() {
 	haptic();
@@ -783,6 +791,12 @@ async function clip(): Promise<void> {
 	haptic();
 
 	os.popupMenu(await getNoteClipMenu({ note: note }), clipButton.value).then(focus);
+}
+
+// 旗鯖fork(2026-11-27): ボタン列の「公開範囲のコピー」。「…」メニューの項目と同じく、表示中のノートの公開範囲で投稿を始める
+function copyVisibility(): void {
+	haptic();
+	void os.post(buildVisibilityCopyRequest(appearNote));
 }
 
 function showRenoteMenu(): void {

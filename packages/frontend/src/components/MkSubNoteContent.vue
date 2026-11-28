@@ -118,13 +118,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<button v-if="prefer.s.showMoreButtonInNoteFooter" ref="menuButton" v-tooltip="i18n.ts.more" :class="$style.footerButton" class="_button" @click.stop="showMenu()">
 				<i class="ti ti-dots"></i>
 			</button>
+			<!-- 旗鯖fork(2026-11-27 利用者の指示): 設定「公開範囲のコピー」をオンにすると、ボタン列の右端に出す -->
+			<button v-if="$i && prefer.s.showCopyVisibilityButtonInNoteFooter" v-tooltip="i18n.ts._hata._copyVisibility.title" :class="$style.footerButton" class="_button" @click.stop="copyVisibility()">
+				<i class="ti ti-copy"></i>
+			</button>
 		</footer>
 	</div>
 </div>
 </template>
 
 <script lang="ts" setup>
-import { computed, inject, provide, ref, useTemplateRef, watch } from 'vue';
+import { computed, inject, provide, reactive, ref, useTemplateRef, watch } from 'vue';
 import * as mfm from 'mfm-js';
 import * as Misskey from 'cherrypick-js';
 import { shouldCollapsed, shouldMfmCollapsed } from '@@/js/collapsed.js';
@@ -151,7 +155,7 @@ import { useTooltip } from '@/composables/use-tooltip.js';
 import { pleaseLogin } from '@/utility/please-login.js';
 import { showMovedDialog } from '@/utility/show-moved-dialog.js';
 import { getNoteClipMenu, getNoteMenu, getRenoteMenu, getRenoteOnly, getQuoteMenu } from '@/utility/get-note-menu.js';
-import { deepClone } from '@/utility/clone.js';
+import { buildVisibilityCopyRequest } from '@/utility/note-visibility-copy.js';
 import { reactionPicker } from '@/utility/reaction-picker.js';
 import { claimAchievement } from '@/utility/achievements.js';
 import { noteEvents, useNoteCapture } from '@/composables/use-note-capture.js';
@@ -177,10 +181,10 @@ const emit = defineEmits<{
 	(ev: 'removeReaction', emoji: string): void;
 }>();
 
-let note = deepClone(props.note);
+const note = reactive(props.note);
 
 const { $note: $note, subscribe: subscribeManuallyToNoteCapture } = useNoteCapture({
-	note: props.note,
+	note,
 	parentNote: note,
 	mock: props.mock,
 });
@@ -200,12 +204,12 @@ const showContent = ref(true);
 const viewTextSource = ref(false);
 const noNyaize = ref(false);
 
-const parsed = props.note.text ? parseMfmCached(props.note.text) : null;
-
-const isLong = shouldCollapsed(props.note, []);
-const isMFM = shouldMfmCollapsed(props.note);
-
-const collapsed = ref((isLong && prefer.s.collapseLongNoteContent) || (isMFM && prefer.s.collapseDefault) || (props.note.files && props.note.files.length > 0) || !!props.note.poll);
+const parsed = computed(() => note.text ? parseMfmCached(note.text) : null);
+const isLong = computed(() => shouldCollapsed(note, []));
+const isMFM = computed(() => shouldMfmCollapsed(note));
+const initiallyCollapsed = computed(() => (isLong.value && prefer.s.collapseLongNoteContent) || (isMFM.value && prefer.s.collapseDefault) || (note.files?.length ?? 0) > 0 || !!note.poll);
+const collapsed = ref(initiallyCollapsed.value);
+watch(initiallyCollapsed, value => { collapsed.value = value; });
 
 const pleaseLoginContext = computed<OpenOnRemoteOptions>(() => ({
 	type: 'lookup',
@@ -519,6 +523,17 @@ async function clip(): Promise<void> {
 	}
 
 	os.popupMenu(await getNoteClipMenu({ note: note, currentClip: currentClip?.value }), clipButton.value).then(focus);
+}
+
+// 旗鯖fork(2026-11-27): ボタン列の「公開範囲のコピー」。「…」メニューの項目と同じく、このノートの公開範囲で投稿を始める
+function copyVisibility(): void {
+	haptic();
+
+	if (props.mock) {
+		return;
+	}
+
+	void os.post(buildVisibilityCopyRequest(note));
 }
 
 function focus() {
