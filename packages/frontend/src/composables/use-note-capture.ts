@@ -118,10 +118,11 @@ function pollingSubscribe(props: {
 }
 
 function realtimeSubscribe(props: {
-	note: Pick<Misskey.entities.Note, 'id' | 'createdAt' | 'updatedAt' | 'cw' | 'text'>;
+	note: Pick<Misskey.entities.Note, 'id' | 'createdAt' | 'updatedAt' | 'cw' | 'text' | 'emojis'>;
 }): void {
 	const note = props.note;
 	const connection = useStream();
+	let lastServerEdit = note.updatedAt;
 
 	function onStreamNoteUpdated(noteData): void {
 		const { type, id, body } = noteData;
@@ -156,7 +157,13 @@ function realtimeSubscribe(props: {
 			}
 
 			case 'updated': {
-				note.updatedAt = new Date().toISOString();
+				// 上流と同じく、サーバーの編集日時より古い更新は捨て、編集で増えたカスタム絵文字も反映する。
+				if (body.updatedAt != null) {
+					if (lastServerEdit != null && Date.parse(body.updatedAt) < Date.parse(lastServerEdit)) break;
+					lastServerEdit = body.updatedAt;
+				}
+				note.updatedAt = body.updatedAt ?? new Date().toISOString();
+				if (body.emojis != null) note.emojis = body.emojis;
 				note.cw = body.cw;
 				note.text = body.text;
 				break;
