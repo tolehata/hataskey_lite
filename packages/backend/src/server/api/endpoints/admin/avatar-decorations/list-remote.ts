@@ -91,7 +91,7 @@ export default class extends Endpoint<typeof meta, typeof paramDef> {
 				updatedAt: avatarDecorations.updatedAt?.toISOString() ?? null,
 				name: avatarDecorations.name,
 				description: avatarDecorations.description,
-				url: avatarDecorations.url,
+				url: this.avatarDecorationService.getDisplayUrl(avatarDecorations) ?? '',
 				roleIdsThatCanBeUsedThisDecoration: avatarDecorations.roleIdsThatCanBeUsedThisDecoration,
 				host: avatarDecorations.host,
 			}));

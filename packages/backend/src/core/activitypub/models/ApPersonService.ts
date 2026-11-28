@@ -517,23 +517,10 @@ export class ApPersonService implements OnModuleInit {
 		// Register to the cache
 		this.cacheService.uriPersonCache.set(user.uri, user);
 
-		// Register host
-		if (this.meta.enableStatsForFederatedInstances) {
-			this.federatedInstanceService.fetchOrRegister(host).then(i => {
-				this.instancesRepository.increment({ id: i.id }, 'usersCount', 1);
-				if (this.meta.enableChartsForFederatedInstances) {
-					this.instanceChart.newUser(i.host);
-				}
-				this.fetchInstanceMetadataService.fetchInstanceMetadata(i);
-			});
-		}
-
 		this.usersChart.update(user, true);
 
 		// ハッシュタグ更新
 		this.hashtagService.updateUsertags(user, tags);
-
-		this.avatarDecorationService.remoteUserUpdate(user);
 
 		//#region アバターとヘッダー画像をフェッチ
 		try {
@@ -550,7 +537,35 @@ export class ApPersonService implements OnModuleInit {
 
 		await this.updateFeatured(user.id, resolver).catch(err => this.logger.error(err));
 
+		void this.registerInstanceAndSyncDecorations(user).catch(error => this.logger.warn({
+			message: 'Failed to sync decorations for a new remote user',
+			attributes: { host }, error,
+		}));
 		return user;
+	}
+
+	private async registerInstanceAndSyncDecorations(user: MiRemoteUser): Promise<void> {
+		// fetchOrRegister uses toPuny as its database key. Some authorities (e.g.
+		// host:port) cannot be represented by that key. Never register a different
+		// instance to discover decorations. remoteUserUpdate checks the exact host.
+		if (this.meta.enableStatsForFederatedInstances && user.host && this.utilityService.toPuny(user.host) === user.host) {
+			try {
+				const instance = await this.federatedInstanceService.fetchOrRegister(user.host);
+				void this.instancesRepository.increment({ id: instance.id }, 'usersCount', 1).catch(error => {
+					this.logger.warn({ message: 'Failed to increment the remote user count', attributes: { host: user.host }, error });
+				});
+				if (this.meta.enableChartsForFederatedInstances) this.instanceChart.newUser(instance.host);
+				await this.fetchInstanceMetadataService.fetchInstanceMetadata(instance, false, true);
+			} catch (error) {
+				this.logger.warn({ message: 'Failed to refresh remote instance metadata', attributes: { host: user.host }, error });
+			}
+		}
+		// The decoration API is only available after NodeInfo identifies a supported server.
+		const equipment = await this.avatarDecorationService.remoteUserUpdate(user);
+		if (Array.isArray(equipment)) {
+			this.cacheService.uriPersonCache.delete(user.uri);
+			this.globalEventService.publishInternalEvent('remoteUserUpdated', { id: user.id });
+		}
 	}
 
 	/**
@@ -766,6 +781,9 @@ export class ApPersonService implements OnModuleInit {
 			location: person['vcard:Address'] ?? null,
 		});
 
+		// Equipment and other profile fields may have been refreshed by a concurrent
+		// update. The next reader should load the committed row.
+		this.cacheService.uriPersonCache.delete(uri);
 		this.globalEventService.publishInternalEvent('remoteUserUpdated', { id: exist.id });
 
 		// ハッシュタグ更新
@@ -780,8 +798,6 @@ export class ApPersonService implements OnModuleInit {
 		await this.updateFeatured(exist.id, resolver).catch(err => this.logger.error(err));
 
 		const updated = { ...exist, ...updates };
-
-		this.cacheService.uriPersonCache.set(uri, updated);
 
 		// 移行処理を行う
 		if (updated.movedAt && (
