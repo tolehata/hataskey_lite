@@ -5,16 +5,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <PageWithHeader v-model:tab="tab" :actions="[]" :tabs="[]" :user="user" :swipable="true" :disableFollowButton="tab === 'home'">
-	<div v-if="user">
-		<!-- 旗鯖fork: プロフィールタブをピルケース型に (Hataskey UI 統一デザイン) -->
-		<div :class="$style.htkPillTabs">
-			<div :class="$style.htkPillTabsInner" @wheel="onPillWheel">
-				<button v-for="t in headerTabs" :key="t.key" :class="[$style.htkPillTab, { [$style.htkPillTabActive]: tab === t.key }]" @click="tab = t.key">
-					<i v-if="t.icon" :class="t.icon"></i>
-					<span>{{ t.title }}</span>
-				</button>
+	<!-- 旗鯖fork: ピル型タブを MkStickyContainer のヘッダーに置き、その高さを子へ伝える。
+	     自前の position: sticky だと子(ノートタブ内のノート/全て/ハイライト)が同じ top に貼り付いて重なる。 -->
+	<MkStickyContainer v-if="user">
+		<template #header>
+			<!-- 旗鯖fork: プロフィールタブをピルケース型に (Hataskey UI 統一デザイン) -->
+			<div :class="$style.htkPillTabs">
+				<div :class="$style.htkPillTabsInner" @wheel="onPillWheel">
+					<button v-for="t in headerTabs" :key="t.key" :class="[$style.htkPillTab, { [$style.htkPillTabActive]: tab === t.key }]" @click="tab = t.key">
+						<i v-if="t.icon" :class="t.icon"></i>
+						<span>{{ t.title }}</span>
+					</button>
+				</div>
 			</div>
-		</div>
+		</template>
 		<XHome v-if="tab === 'home'" :user="user" :refreshUser="refreshUser" @showMoreFiles="() => { tab = 'files'; }"/>
 		<XNotes v-else-if="tab === 'notes'" :user="user"/>
 		<XFiles v-else-if="tab === 'files'" :user="user"/>
@@ -28,7 +32,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<XFlashs v-else-if="tab === 'flashs'" :user="user"/>
 		<XGallery v-else-if="tab === 'gallery'" :user="user"/>
 		<XRaw v-else-if="tab === 'raw'" :user="user"/>
-	</div>
+	</MkStickyContainer>
 	<MkError v-else-if="error" @retry="fetchUser()"/>
 	<MkLoading v-else/>
 </PageWithHeader>
@@ -213,9 +217,7 @@ definePage(() => ({
 <style lang="scss" module>
 /* 旗鯖fork: ピル型タブ (Hataskey UI 統一デザイン) */
 .htkPillTabs {
-	position: sticky;
-	top: var(--MI-stickyTop, 0px);
-	z-index: 50;
+	/* 旗鯖fork: 貼り付けは親の MkStickyContainer のヘッダーが担う(ここで sticky にしない) */
 	display: flex;
 	justify-content: center;
 	padding: 12px 16px;
