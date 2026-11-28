@@ -22,7 +22,7 @@ vi.mock('@/core/activitypub/models/ApEventService.js', () => ({ ApEventService: 
 
 const quoteUri = 'https://remote.test/notes/quoted';
 const quoteUrl = 'https://remote.test/@author/quoted';
-const quote = { id: 'quoted', uri: quoteUri, url: quoteUrl } as MiNote;
+const quote = { id: 'quoted', userId: 'author', uri: quoteUri, url: quoteUrl } as MiNote;
 const actor = { id: 'author', username: 'author', host: 'remote.test', uri: 'https://remote.test/users/author', isSuspended: false } as MiRemoteUser;
 const fallback = (url: string) => `<p class="quote-inline">RE: <a href="${url}">${url}</a></p><p>body</p>`;
 
@@ -34,8 +34,12 @@ function fixture() {
 	const checkProhibitedWordsContain = vi.fn(() => false);
 	const resolvePerson = vi.fn(async () => actor);
 	const resolveImage = vi.fn();
+	const isMediaSilencedHost = vi.fn(() => false);
+	const extractEmojis = vi.fn(async () => [{ name: 'cat' }]);
 	const service = Object.assign(Object.create(ApNoteService.prototype), {
 		config: { url: 'https://local.test' },
+		meta: { mediaSilencedHosts: [] },
+		utilityService: { isMediaSilencedHost },
 		logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 		notesRepository: { findOneBy },
 		apMfmService: new ApMfmService(new MfmService({} as never)),
@@ -52,12 +56,42 @@ function fixture() {
 	Object.defineProperties(service, {
 		validateNote: { value: () => null },
 		resolveNote: { value: resolveNote },
-		extractEmojis: { value: async () => [] },
+		extractEmojis: { value: extractEmojis },
 	});
 	const resolver = { resolve: async (value: IPost) => value } as unknown as Resolver;
 	const note = { id: 'https://remote.test/notes/source', type: 'Note', attributedTo: actor.uri, content: fallback(quoteUrl), quoteUrl: quoteUri } as IPost;
-	return { service, create, update, resolveNote, findOneBy, checkProhibitedWordsContain, resolvePerson, resolveImage, resolver, note };
+	return { service, create, update, resolveNote, findOneBy, checkProhibitedWordsContain, resolvePerson, resolveImage, resolver, note, isMediaSilencedHost, extractEmojis };
 }
+
+describe('remote note emoji on Create and Update', () => {
+	test.each([true, false])('applies the same media silence policy to both activities (silenced: %s)', async silenced => {
+		const f = fixture();
+		f.isMediaSilencedHost.mockReturnValue(silenced);
+		await f.service.createNote(f.note, actor, f.resolver);
+		await f.service.updateNote(f.note, quote, f.resolver);
+		const expected = { apEmojis: silenced ? [] : ['cat'] };
+		expect(f.create).toHaveBeenCalledWith(actor, expect.objectContaining(expected), false);
+		expect(f.update).toHaveBeenCalledWith(actor, expect.objectContaining(expected), quote, false);
+		expect(f.extractEmojis).toHaveBeenCalledTimes(silenced ? 0 : 2);
+	});
+
+	test('leaves the note untouched when the emoji repository fails', async () => {
+		const f = fixture();
+		f.extractEmojis.mockRejectedValue(new Error('database unavailable'));
+		await expect(f.service.createNote(f.note, actor, f.resolver)).rejects.toThrow('database unavailable');
+		await expect(f.service.updateNote(f.note, quote, f.resolver)).rejects.toThrow('database unavailable');
+		expect(f.create).not.toHaveBeenCalled();
+		expect(f.update).not.toHaveBeenCalled();
+	});
+
+	test('requires the saved note author before processing files or emoji tags', async () => {
+		const f = fixture();
+		await expect(f.service.updateNote(f.note, { ...quote, userId: 'different-user' }, f.resolver)).rejects.toThrow('stored author');
+		expect(f.resolveImage).not.toHaveBeenCalled();
+		expect(f.extractEmojis).not.toHaveBeenCalled();
+		expect(f.update).not.toHaveBeenCalled();
+	});
+});
 
 describe('ActivityPub quote conversion preserves retained relationships', () => {
 	test('strips a resolved quote URL alias only after the original content gate', async () => {
@@ -108,7 +142,7 @@ describe('ActivityPub quote conversion preserves retained relationships', () => 
 		const f = fixture();
 		f.note.quoteUrl = incomingUri;
 		f.findOneBy.mockResolvedValue(available ? quote : null);
-		await f.service.updateNote(f.note, { id: 'target', renoteId } as MiNote, f.resolver);
+		await f.service.updateNote(f.note, { id: 'target', userId: actor.id, renoteId } as MiNote, f.resolver);
 		expect(f.update).toHaveBeenCalledWith(actor, expect.objectContaining({ text: expected }), expect.objectContaining({ id: 'target' }), false);
 		expect(f.resolveNote).not.toHaveBeenCalled();
 	});

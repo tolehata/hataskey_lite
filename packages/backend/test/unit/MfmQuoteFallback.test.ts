@@ -9,6 +9,28 @@ const apMfmService = new ApMfmService(mfmService);
 const url = 'https://example.com/notes/quoted';
 const fallback = `<p class="quote-inline">RE: <a href="${url}">${url}</a></p>`;
 
+describe('outgoing ActivityPub HTML with upstream MFM', () => {
+	test('retains a custom shortcode, including +, next to Japanese text', () => {
+		const note = { text: '旗:+1:旗', mentionedRemoteUsers: '[]' };
+		const { content, noMisskeyContent } = apMfmService.getNoteHtml(note);
+		expect(noMisskeyContent).toBe(true);
+		expect(content).toBe('<p>旗\u200B:+1:\u200B旗</p>');
+	});
+
+	test.each(['検索', 'search'])('serializes the %s search node with its source text', marker => {
+		const { content, noMisskeyContent } = apMfmService.getNoteHtml({ text: `宴 ${marker}`, mentionedRemoteUsers: '[]' });
+		expect(noMisskeyContent).toBe(false);
+		expect(content).toContain(`>宴 ${marker}</a>`);
+	});
+
+	test('transmits the former Korean marker as ordinary text', () => {
+		expect(apMfmService.getNoteHtml({ text: '宴 [검색]', mentionedRemoteUsers: '[]' })).toEqual({
+			content: '<p>宴 [검색]</p>',
+			noMisskeyContent: true,
+		});
+	});
+});
+
 describe('retained ActivityPub quote fallbacks', () => {
 	test('removes only a redundant fallback whose href matches the retained quote', () => {
 		expect(mfmService.fromHtml(`${fallback}<p>body</p>`, { quoteUrls: [url] })).toBe('body');

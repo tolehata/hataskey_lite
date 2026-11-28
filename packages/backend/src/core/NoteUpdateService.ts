@@ -17,6 +17,7 @@ import type { MiUser, MiLocalUser, MiRemoteUser } from '@/models/User.js';
 import { RelayService } from '@/core/RelayService.js';
 import { DI } from '@/di-symbols.js';
 import ActiveUsersChart from '@/core/chart/charts/active-users.js';
+import { CustomEmojiService } from '@/core/CustomEmojiService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
 import { QueueService } from '@/core/QueueService.js';
 import { UserEntityService } from '@/core/entities/UserEntityService.js';
@@ -24,6 +25,7 @@ import { ApRendererService } from '@/core/activitypub/ApRendererService.js';
 import { ApDeliverManagerService } from '@/core/activitypub/ApDeliverManagerService.js';
 import { bindThis } from '@/decorators.js';
 import { DB_MAX_NOTE_TEXT_LENGTH } from '@/const.js';
+import Logger from '@/logger.js';
 import { SearchService } from '@/core/SearchService.js';
 import { normalizeTag } from '@/misc/normalize-tag.js';
 import { MiDriveFile } from '@/models/_.js';
@@ -32,6 +34,8 @@ import { concat } from '@/misc/prelude/array.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { NoteHistorySerivce } from './NoteHistoryService.js';
+
+const logger = new Logger('note/update');
 
 type Option = {
 	updatedAt?: Date | null;
@@ -70,6 +74,7 @@ export class NoteUpdateService implements OnApplicationShutdown {
 		private searchService: SearchService,
 		private activeUsersChart: ActiveUsersChart,
 		private noteHistoryService: NoteHistorySerivce,
+		private customEmojiService: CustomEmojiService,
 	) { }
 
 	@bindThis
@@ -279,7 +284,26 @@ export class NoteUpdateService implements OnApplicationShutdown {
 				});
 			}
 
-			this.globalEventService.publishNoteStream(note, 'updated', { cw: note.cw, text: note.text, disableRightClick: note.disableRightClick, deleteAt: note.deleteAt });
+			let emojis: Record<string, string> | undefined;
+			if (user.host != null) {
+				try {
+					emojis = note.emojis.length === 0 ? {} : await this.customEmojiService.populateEmojis(note.emojis, user.host);
+				} catch (error) {
+					logger.warn({
+						message: 'Failed to resolve remote emojis for a note update',
+						attributes: { noteId: note.id },
+						error,
+					});
+				}
+			}
+			this.globalEventService.publishNoteStream(note, 'updated', {
+				cw: note.cw,
+				text: note.text,
+				updatedAt: note.updatedAt,
+				...(emojis == null ? {} : { emojis }),
+				disableRightClick: note.disableRightClick,
+				deleteAt: note.deleteAt,
+			});
 
 			//#region AP deliver
 			if (this.userEntityService.isLocalUser(user) && !note.localOnly) {

@@ -7,9 +7,9 @@ import { beforeAll, describe, test } from 'vitest';
 import * as assert from 'assert';
 import { Test } from '@nestjs/testing';
 
-import { CoreModule } from '@/core/CoreModule.js';
+import { MfmService } from '@/core/MfmService.js';
 import { ApMfmService } from '@/core/activitypub/ApMfmService.js';
-import { GlobalModule } from '@/GlobalModule.js';
+import { DI } from '@/di-symbols.js';
 import { MiNote } from '@/models/Note.js';
 
 describe('ApMfmService', () => {
@@ -17,7 +17,7 @@ describe('ApMfmService', () => {
 
 	beforeAll(async () => {
 		const app = await Test.createTestingModule({
-			imports: [GlobalModule, CoreModule],
+			providers: [ApMfmService, MfmService, { provide: DI.config, useValue: { url: 'http://127.0.0.1:3000' } }],
 		}).compile();
 		apMfmService = app.get<ApMfmService>(ApMfmService);
 	});

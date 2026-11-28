@@ -3,15 +3,12 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-const colonsRegex = /:/g;
-const localHostMarkRegex = /@\./;
-
 /**
  * リアクション文字列から絵文字名を取り出す
  * (例: `:name@.:` → `name`、`:name@host:` → `name@host`、Unicode絵文字はそのまま)
  */
 export function getEmojiNameFromReaction(reaction: string): string {
-	return reaction.replace(colonsRegex, '').replace(localHostMarkRegex, '');
+	return normalizeCustomEmojiName(reaction);
 }
 
 /**
@@ -19,7 +16,8 @@ export function getEmojiNameFromReaction(reaction: string): string {
  * (例: `:name@.:` → `name`、`name@host` → `name@host`)
  */
 export function normalizeCustomEmojiName(name: string): string {
-	return (name[0] === ':' ? name.substring(1, name.length - 1) : name).replace('@.', '');
+	const value = name.startsWith(':') && name.endsWith(':') ? name.slice(1, -1) : name;
+	return value.endsWith('@.') ? value.slice(0, -2) : value;
 }
 
 /**
@@ -36,7 +34,7 @@ export function isLocalCustomEmojiName(name: string, host: string | null | undef
  * (`:name@.:` のようにローカルホストマークを保持している場合のみtrue。Unicode絵文字はfalse)
  */
 export function isLocalCustomEmojiReaction(reaction: string): boolean {
-	return reaction[0] === ':' && reaction.includes('@.');
+	return reaction.startsWith(':') && reaction.endsWith('@.:');
 }
 
 /**
@@ -45,4 +43,14 @@ export function isLocalCustomEmojiReaction(reaction: string): boolean {
  */
 export function getCustomEmojiImagePath(name: string, host: string | null | undefined): string {
 	return host ? `/emoji/${name}@${host}.webp` : `/emoji/${name}.webp`;
+}
+
+// 上流 2026.11.1: パストラバーサルを受け付けないようにする
+const customEmojiImagePathRegex = /^\/emoji\/[\w+\-.@]+\.webp$/;
+
+/**
+ * `getCustomEmojiImagePath` が生成する形式の (自サーバーの `/emoji/` エンドポイントを指す) パスかどうかを判定する
+ */
+export function isCustomEmojiImagePath(url: string): boolean {
+	return customEmojiImagePathRegex.test(url);
 }

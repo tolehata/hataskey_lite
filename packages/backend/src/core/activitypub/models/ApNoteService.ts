@@ -10,11 +10,12 @@ import type { PollsRepository, EmojisRepository, MiMeta, NotesRepository } from 
 import type { Config } from '@/config.js';
 import type { MiRemoteUser } from '@/models/User.js';
 import type { MiNote } from '@/models/Note.js';
-import { toArray, toSingle, unique } from '@/misc/prelude/array.js';
+import { toArray, unique } from '@/misc/prelude/array.js';
 import type { MiEmoji } from '@/models/Emoji.js';
 import { AppLockService } from '@/core/AppLockService.js';
 import type { MiDriveFile } from '@/models/DriveFile.js';
 import { NoteCreateService } from '@/core/NoteCreateService.js';
+import { NoteEntityService } from '@/core/entities/NoteEntityService.js';
 import type Logger from '@/logger.js';
 import { IdService } from '@/core/IdService.js';
 import { PollService } from '@/core/PollService.js';
@@ -22,10 +23,13 @@ import { StatusError } from '@/misc/status-error.js';
 import { UtilityService } from '@/core/UtilityService.js';
 import { bindThis } from '@/decorators.js';
 import { checkHttps } from '@/misc/check-https.js';
+import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
+import type { CustomEmojiService } from '@/core/CustomEmojiService.js';
+import { normalizeEmojiHost } from '@/misc/normalize-emoji-host.js';
 import { getQuoteUrls, normalizeQuoteUrl } from '@/misc/ap-quote.js';
 import { NoteUpdateService } from '@/core/NoteUpdateService.js';
 import { IdentifiableError } from '@/misc/identifiable-error.js';
-import { getOneApId, getApId, getOneApHrefNullable, validPost, isEmoji, getApType } from '../type.js';
+import { getOneApId, getApId, getOneApHrefNullable, validPost, parseApEmoji, getApType } from '../type.js';
 import { ApLoggerService } from '../ApLoggerService.js';
 import { ApMfmService } from '../ApMfmService.js';
 import { ApDbResolverService } from '../ApDbResolverService.js';
@@ -77,27 +81,30 @@ export class ApNoteService {
 		private appLockService: AppLockService,
 		private pollService: PollService,
 		private noteCreateService: NoteCreateService,
+		private noteEntityService: NoteEntityService,
 		private noteUpdateService: NoteUpdateService,
 		private apDbResolverService: ApDbResolverService,
 		private apLoggerService: ApLoggerService,
+		@Inject('CustomEmojiService') private customEmojiService: CustomEmojiService,
 	) {
 		this.logger = this.apLoggerService.logger;
 	}
 
 	@bindThis
 	public validateNote(object: IObject, uri: string, actor?: MiRemoteUser): Error | null {
-		const expectHost = this.utilityService.extractDbHost(uri);
+		const expectHost = this.utilityService.punyHost(uri);
 		const apType = getApType(object);
 
 		if (apType == null || !validPost.includes(apType)) {
 			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: invalid object type ${apType ?? 'undefined'}`);
 		}
 
-		if (object.id && this.utilityService.extractDbHost(object.id) !== expectHost) {
-			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: id has different host. expected: ${expectHost}, actual: ${this.utilityService.extractDbHost(object.id)}`);
+		const idHost = object.id && this.utilityService.punyHost(object.id);
+		if (object.id && idHost !== expectHost) {
+			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: id has different host. expected: ${expectHost}, actual: ${idHost}`);
 		}
 
-		const actualHost = object.attributedTo && this.utilityService.extractDbHost(getOneApId(object.attributedTo));
+		const actualHost = object.attributedTo && this.utilityService.punyHost(getOneApId(object.attributedTo));
 		if (object.attributedTo && actualHost !== expectHost) {
 			return new IdentifiableError('d450b8a9-48e4-4dab-ae36-f4db763fda7c', `invalid Note: attributedTo has different host. expected: ${expectHost}, actual: ${actualHost}`);
 		}
@@ -246,10 +253,18 @@ export class ApNoteService {
 		// リプライ
 		const reply: MiNote | null = note.inReplyTo
 			? await this.resolveNote(note.inReplyTo, { resolver })
-				.then(x => {
+				.then(async x => {
 					if (x == null) {
 						this.logger.warn('Specified inReplyTo, but not found');
 						throw new Error('inReplyTo not found');
+					}
+
+					// 上流 2026.11.1: ローカルのリプライ先をactorが閲覧できない場合は存在しないものとして扱う
+					// (localOnlyのノートはリモートユーザーからは参照できない)
+					// リモートのノートの公開範囲は配送元サーバーが判断するため、ここではチェックしない
+					if (x.userHost === null && (x.localOnly || !(await this.noteEntityService.isVisibleForMe(x, actor.id)))) {
+						this.logger.warn('Specified inReplyTo, but not visible to the actor');
+						throw new StatusError('inReplyTo not found', 404, 'inReplyTo not found');
 					}
 
 					return x;
@@ -273,6 +288,8 @@ export class ApNoteService {
 				try {
 					const res = await this.resolveNote(uri);
 					if (res == null) return { status: 'permerror' };
+					// 上流 2026.11.1: localOnly のローカルノートはリモートから引用させない
+					if (res.userHost === null && res.localOnly) return { status: 'permerror' };
 					return { status: 'ok', res, uri };
 				} catch (e) {
 					return {
@@ -323,12 +340,7 @@ export class ApNoteService {
 			}
 		}
 
-		const emojis = await this.extractEmojis(note.tag ?? [], actor.host).catch(e => {
-			this.logger.info(`extractEmojis: ${e}`);
-			return [];
-		});
-
-		const apEmojis = emojis.map(emoji => emoji.name);
+		const apEmojis = await this.extractNoteEmojiNames(note, actor.host);
 
 		const event = await this.apEventService.extractEventFromNote(note, resolver).catch(() => undefined);
 
@@ -394,6 +406,7 @@ export class ApNoteService {
 		}
 
 		const actor = await this.apPersonService.resolvePerson(getOneApId(note.attributedTo), resolver) as MiRemoteUser;
+		if (actor.id !== target.userId) throw new StatusError('note author does not match the stored author', 403);
 
 		// 投稿者が凍結されていたらスキップ
 		if (actor.isSuspended) {
@@ -433,12 +446,7 @@ export class ApNoteService {
 
 		const apHashtags = extractApHashtags(note.tag);
 
-		const emojis = await this.extractEmojis(note.tag ?? [], actor.host).catch(e => {
-			this.logger.info(`extractEmojis: ${e}`);
-			return [];
-		});
-
-		const apEmojis = emojis.map(emoji => emoji.name);
+		const apEmojis = await this.extractNoteEmojiNames(note, actor.host);
 
 		const poll = await this.apQuestionService.extractPollFromQuestion(note, resolver).catch(() => undefined);
 
@@ -500,64 +508,57 @@ export class ApNoteService {
 		}
 	}
 
+	private async extractNoteEmojiNames(note: IPost, host: string): Promise<string[]> {
+		if (this.utilityService.isMediaSilencedHost(this.meta.mediaSilencedHosts, host)) return [];
+		return (await this.extractEmojis(note.tag ?? [], host)).map(emoji => emoji.name);
+	}
+
 	@bindThis
-	public async extractEmojis(tags: IObject | IObject[], host: string): Promise<MiEmoji[]> {
-		// eslint-disable-next-line no-param-reassign
-		host = this.utilityService.toPuny(host);
+	public async extractEmojis(tags: IObject | IObject[], actorHost: string): Promise<MiEmoji[]> {
+		const host = normalizeEmojiHost(actorHost);
+		if (host == null) return [];
 
-		const eomjiTags = toArray(tags).filter(isEmoji);
+		const byName = new Map<string, NonNullable<ReturnType<typeof parseApEmoji>>>();
+		for (const raw of toArray(tags)) {
+			const tag = parseApEmoji(raw);
+			// 上流 2026.11.1: 画像URLが https の絶対URLでない絵文字は取り込まない
+			// （parseApEmoji は相対URLを既に弾いているが、http も上流と同じく本番では受け付けない）
+			if (tag != null && checkHttps(tag.url) && !byName.has(tag.name)) byName.set(tag.name, tag);
+		}
+		if (byName.size === 0) return [];
 
-		const existingEmojis = await this.emojisRepository.findBy({
-			host,
-			name: In(eomjiTags.map(tag => tag.name.replaceAll(':', ''))),
-		});
+		const existing = new Map((await this.emojisRepository.findBy({
+			host, name: In([...byName.keys()]),
+		})).map(emoji => [emoji.name, emoji]));
 
-		return await Promise.all(eomjiTags.map(async tag => {
-			const name = tag.name.replaceAll(':', '');
-			tag.icon = toSingle(tag.icon);
-
-			const exists = existingEmojis.find(x => x.name === name);
-
-			if (exists) {
-				if ((exists.updatedAt == null)
-					|| (tag.id != null && exists.uri == null)
-					|| (new Date(tag.updated) > exists.updatedAt)
-					|| (tag.icon.url !== exists.originalUrl)
-				) {
-					await this.emojisRepository.update({
-						host,
-						name,
-					}, {
-						uri: tag.id,
-						originalUrl: tag.icon.url,
-						publicUrl: tag.icon.url,
-						updatedAt: new Date(),
-						// _misskey_license が存在しなければ `null`
-						license: (tag._misskey_license?.freeText ?? null),
+		return Promise.all([...byName.values()].map(async tag => {
+			const { name } = tag;
+			const metadata = { uri: tag.uri, license: tag.license, updatedAt: new Date() };
+			let emoji = existing.get(name);
+			if (!emoji) {
+				try {
+					const inserted = await this.emojisRepository.insertOne({
+						id: this.idService.gen(), host, name, aliases: [], originalUrl: tag.url, publicUrl: tag.url, ...metadata,
 					});
-
-					const emoji = await this.emojisRepository.findOneBy({ host, name });
-					if (emoji == null) throw new Error('emoji update failed');
-					return emoji;
+					this.customEmojiService.notifyRemoteEmojiUpdated(name, host);
+					return inserted;
+				} catch (error) {
+					if (!isDuplicateKeyValueError(error)) throw error;
+					// Another note may have registered this same host/name since the bulk lookup.
+					emoji = await this.emojisRepository.findOneBy({ host, name }) ?? undefined;
+					if (!emoji) throw error;
 				}
-
-				return exists;
 			}
+			if (emoji.updatedAt != null && !(tag.uri != null && emoji.uri == null) &&
+				!(tag.updated > emoji.updatedAt.getTime()) && emoji.originalUrl === tag.url) return emoji;
 
-			this.logger.info(`register emoji host=${host}, name=${name}`);
-
-			return await this.emojisRepository.insertOne({
-				id: this.idService.gen(),
-				host,
-				name,
-				uri: tag.id,
-				originalUrl: tag.icon.url,
-				publicUrl: tag.icon.url,
-				updatedAt: new Date(),
-				aliases: [],
-				// _misskey_license が存在しなければ `null`
-				license: (tag._misskey_license?.freeText ?? null),
+			// A metadata-only refresh must keep a cached public image. If another delivery has already
+			// changed the source, read its committed result instead of overwriting it from this snapshot.
+			const updated = await this.emojisRepository.update({ id: emoji.id, host, name, originalUrl: emoji.originalUrl }, {
+				...metadata, ...(emoji.originalUrl === tag.url ? {} : { originalUrl: tag.url, publicUrl: tag.url }),
 			});
+			if (updated.affected) this.customEmojiService.notifyRemoteEmojiUpdated(name, host);
+			return this.emojisRepository.findOneByOrFail({ host, name });
 		}));
 	}
 }

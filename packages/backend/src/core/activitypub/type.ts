@@ -74,7 +74,8 @@ export function getApId(value: string | IObject | undefined): string {
  * タイプ判定ができなかった場合に、あえてエラーではなくnullを返すようにしている。
  * 詳細: https://github.com/misskey-dev/misskey/issues/14239
  */
-export function getApType(value: IObject): string | null {
+export function getApType(value: IObject | null | undefined): string | null {
+	if (value == null) return null;
 	if (typeof value.type === 'string') return value.type;
 	if (Array.isArray(value.type) && typeof value.type[0] === 'string') return value.type[0];
 	return null;
@@ -261,8 +262,34 @@ export interface IApEmoji extends IObject {
 	};
 }
 
-export const isEmoji = (object: IObject): object is IApEmoji =>
-	getApType(object) === 'Emoji' && !Array.isArray(object.icon) && object.icon.url != null;
+function fitsEmojiColumn(value: unknown, limit: number): value is string {
+	return typeof value === 'string' && !value.includes('\0')
+		&& (value.length <= limit || (value.length <= limit * 2 && Array.from(value).length <= limit));
+}
+
+/** Normalize an inline Emoji tag before passing remote data to the emoji table. */
+export function parseApEmoji(object: IObject) {
+	if (getApType(object) !== 'Emoji' || typeof object.name !== 'string') return null;
+	const name = object.name.replace(/^:(.*):$/, '$1');
+	if (!/^[a-z0-9_+-]{1,128}$/i.test(name)) return null;
+
+	const icons: unknown[] = Array.isArray(object.icon) ? object.icon : [object.icon];
+	for (const icon of icons) {
+		if (typeof icon !== 'object' || icon == null || !('url' in icon)) continue;
+		const url = icon.url;
+		if (!fitsEmojiColumn(url, 512) || !/^https?:\/\//i.test(url) || !URL.canParse(url)) continue;
+
+		const id = object.id;
+		const license: unknown = (object as IApEmoji)._misskey_license?.freeText;
+		return {
+			name, url,
+			uri: fitsEmojiColumn(id, 512) ? id : undefined,
+			updated: typeof object.updated === 'string' ? Date.parse(object.updated) : NaN,
+			license: fitsEmojiColumn(license, 1024) ? license : null,
+		};
+	}
+	return null;
+}
 
 export interface IKey extends IObject {
 	type: 'Key';

@@ -122,6 +122,8 @@ export interface NoteEventTypes {
 		deletedAt: Date;
 	};
 	updated: {
+		updatedAt: Date | null;
+		emojis?: Record<string, string>;
 		cw: string | null;
 		text: string | null;
 		disableRightClick: boolean | null;
@@ -259,6 +261,7 @@ type UndefinedAsNullAll<T> = {
 };
 
 export interface InternalEventTypes {
+	remoteEmojiUpdated: { name: string; host: string; };
 	userChangeSuspendedState: { id: MiUser['id']; isSuspended: MiUser['isSuspended']; };
 	userChangeDeletedState: { id: MiUser['id']; isDeleted: MiUser['isDeleted']; };
 	userTokenRegenerated: { id: MiUser['id']; oldToken: string; newToken: string; };

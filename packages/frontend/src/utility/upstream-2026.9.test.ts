@@ -36,6 +36,8 @@ describe('ローカルとリモートの絵文字を区別する', () => {
 	test.each([
 		[':wave@.:', 'wave', true],
 		[':wave@example.invalid:', 'wave@example.invalid', false],
+		[':wave@example.invalid:8443:', 'wave@example.invalid:8443', false],
+		[':wave@[2001:db8::1]:8443:', 'wave@[2001:db8::1]:8443', false],
 		['👍', '👍', false],
 	] as const)('%s の名前と利用可能な絵文字の判定', (reaction, name, local) => {
 		expect(getEmojiNameFromReaction(reaction)).toBe(name);

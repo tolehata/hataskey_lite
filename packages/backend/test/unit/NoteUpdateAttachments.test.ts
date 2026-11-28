@@ -3,8 +3,10 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { setImmediate } from 'node:timers/promises';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { NoteUpdateService } from '@/core/NoteUpdateService.js';
+import { logManager } from '@/logging/logging-runtime.js';
 import type { MiNote } from '@/models/Note.js';
 import NotesUpdateEndpoint from '@/server/api/endpoints/notes/update.js';
 
@@ -14,6 +16,55 @@ vi.mock('re2', () => ({ default: RegExp }));
 const services: NoteUpdateService[] = [];
 afterEach(() => {
 	for (const service of services.splice(0)) service.dispose();
+});
+
+describe('note edit stream', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	test.each(['remote', 'empty', 'missing', 'failed', 'local'] as const)('%s emoji lookup preserves edit and search updates', async scenario => {
+		const host = scenario === 'local' ? null : 'remote.example';
+		const names = scenario === 'empty' ? [] : ['wave'];
+		const urls = { wave: 'https://remote.example/wave.png' };
+		const error = new Error('emoji lookup unavailable');
+		const populateEmojis = vi.fn().mockResolvedValue(scenario === 'missing' ? {} : urls);
+		if (scenario === 'failed') populateEmojis.mockRejectedValueOnce(error);
+		const log = vi.spyOn(logManager, 'write').mockImplementation(() => {});
+		const publishNoteStream = vi.fn();
+		const search = { unindexNote: vi.fn(), indexNote: vi.fn() };
+		const original = { id: 'note', text: 'before', localOnly: host == null } as MiNote;
+		let saved = original;
+		const repository = {
+			update: async (_: unknown, values: Partial<MiNote>) => {
+				// The edit changes the content and keeps the persisted identity and localOnly flag.
+				saved = { ...saved, text: values.text ?? null, cw: values.cw ?? null, emojis: values.emojis ?? [], updatedAt: values.updatedAt ?? null };
+			},
+			findOneBy: async () => saved,
+		};
+		const service = new NoteUpdateService(
+			{} as never, {} as never, repository as never,
+			{ isLocalUser: () => host == null } as never, { publishNoteStream } as never,
+			{} as never, {} as never, {} as never, {} as never, search as never,
+			{ write: vi.fn() } as never, { recordHistory: vi.fn() } as never,
+			{ isCandidate: () => false } as never, { populateEmojis } as never,
+		);
+		services.push(service);
+		const updatedAt = new Date('2026-11-01T10:00:00Z');
+		const updated = await service.update({ id: 'user', username: 'alice', host, isBot: false }, {
+			text: 'after', cw: 'updated warning', updatedAt, apEmojis: names, apHashtags: [],
+		}, original);
+		await setImmediate();
+
+		const expected = { text: 'after', cw: 'updated warning', updatedAt, disableRightClick: undefined, deleteAt: undefined };
+		const sendsDictionary = scenario !== 'failed' && scenario !== 'local';
+		expect(publishNoteStream).toHaveBeenCalledExactlyOnceWith(updated, 'updated', sendsDictionary
+			? { ...expected, emojis: scenario === 'remote' ? urls : {} }
+			: expected);
+		if (scenario === 'empty' || scenario === 'local') expect(populateEmojis).not.toHaveBeenCalled();
+		else expect(populateEmojis).toHaveBeenCalledExactlyOnceWith(names, host);
+		expect(search.unindexNote).toHaveBeenCalledExactlyOnceWith(updated);
+		expect(search.indexNote).toHaveBeenCalledExactlyOnceWith(updated);
+		if (scenario === 'failed') expect(log).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', error, attributes: { noteId: 'note' } }));
+	});
 });
 
 describe('notes/update attachments', () => {
@@ -97,6 +148,7 @@ describe('notes/update attachments', () => {
 			{ write: vi.fn() } as never,
 			{ recordHistory: vi.fn() } as never,
 			{ isCandidate: () => false, onNoteUpdatedInTransaction: vi.fn().mockResolvedValue(null) } as never,
+			{} as never,
 		);
 		services.push(service);
 		const updated = await service.update(
