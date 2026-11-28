@@ -7,7 +7,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 <template>
 <Teleport to="body">
-	<div v-if="position" :class="$style.root" role="note" :data-placement="placement" :style="position" data-post-long-press-tip>
+	<div v-if="position" ref="rootEl" :class="$style.root" role="note" :data-placement="placement" :style="position" data-post-long-press-tip>
 		<p :class="$style.text"><b>投稿に関する操作が必要ですか？</b><span>Hataskey Lite では、このボタンを長押しすると投稿のメニュー（{{ examples }}）を開けます。</span></p>
 		<button type="button" :class="$style.close" @click="emit('dismiss')">わかった</button>
 	</div>
@@ -15,13 +15,17 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 
 // placement: 吹き出しをボタンの下に出す（below・三角は上）か、上に出す（above・三角は下）か
 // examples: メニューで何ができるかの例（呼び出し元の投稿フォームで中身がちがう）
 const props = withDefaults(defineProps<{ anchor: HTMLElement | null; placement?: 'below' | 'above'; examples?: string }>(), { placement: 'below', examples: '下書き・予約投稿など' });
 const emit = defineEmits<{ dismiss: [] }>();
 
+/** モーダルや窓の外（タイムラインの上の投稿欄・UI S の投稿欄）にあるときの z-index。今までの値 */
+const BASE_Z_INDEX = 30000;
+
+const rootEl = shallowRef<HTMLElement | null>(null);
 const position = ref<Record<string, string> | null>(null);
 let frame: number | undefined;
 let poll: number | undefined;
@@ -43,9 +47,27 @@ function place(): void {
 	if (!anchorVisible(anchor, rect)) { position.value = null; return; }
 	// 右端はボタンの右端にそろえる（三角がボタンの真ん中あたりに来る）。画面の端から 12px は空ける
 	const right = Math.max(12, window.innerWidth - rect.right);
+	const zIndex = String(layerAbove(anchor));
+	// モーダルのフォーカストラップは、body の直下にあるほかの要素を inert にする（あとから開いたメニューを閉じたときなど）。
+	// ボタンが押せる状態（上で inert の中でないことを見ている）なのに吹き出しだけ押せない、を残さない
+	if (rootEl.value?.inert) rootEl.value.inert = false;
 	position.value = props.placement === 'above'
-		? { right: `${right}px`, bottom: `${window.innerHeight - rect.top + 10}px` }
-		: { right: `${right}px`, top: `${rect.bottom + 10}px` };
+		? { right: `${right}px`, bottom: `${window.innerHeight - rect.top + 10}px`, zIndex }
+		: { right: `${right}px`, top: `${rect.bottom + 10}px`, zIndex };
+}
+
+/**
+ * 旗鯖fork(2026-11-28 利用者の報告): 吹き出しは body に出すので、投稿フォームがモーダルの中（スマホの投稿ダイアログ。MkModal の z-index は 100万台）に
+ * あると、決め打ちの z-index ではモーダルの下に潜って「わかった」を押せなかった。ボタンが乗っている層のすぐ上に置く。
+ * （層は 100 刻みで取られるので +1 なら、あとから開くメニューや絵文字ピッカーの下には入る）
+ */
+function layerAbove(anchor: HTMLElement): number {
+	let layer = BASE_Z_INDEX - 1;
+	for (let el: HTMLElement | null = anchor; el; el = el.parentElement) {
+		const z = Number.parseInt(window.getComputedStyle(el).zIndex, 10);
+		if (Number.isFinite(z) && z > layer) layer = z;
+	}
+	return layer + 1;
 }
 
 function schedule(): void {
