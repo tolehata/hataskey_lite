@@ -2,10 +2,7 @@
 import { createApp, h, nextTick, ref } from 'vue';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
-vi.mock('@/custom-emojis.js', async () => {
-	const { ref } = await import('vue');
-	return { customEmojis: ref([]) };
-});
+vi.mock('@/utility/idb-proxy.js', () => ({ get: vi.fn(), set: vi.fn(), exist: vi.fn() }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: { showingAnimatedImages: 'always', disableShowingAnimatedImages: false } } }));
 vi.mock('@/utility/media-proxy.js', () => ({
 	getProxiedImageUrl: (url: string) => `/proxy/image.webp?url=${encodeURIComponent(url)}`,
@@ -25,13 +22,14 @@ vi.mock('@/utility/emoji-mute.js', async () => {
 
 import Emoji from './MkCustomEmoji.vue';
 import { customEmojis } from '@/custom-emojis.js';
+import { prefer } from '@/preferences.js';
 
 const cleanups: (() => void)[] = [];
-beforeEach(() => { vi.useFakeTimers(); customEmojis.value = []; });
-afterEach(() => { cleanups.splice(0).forEach(cleanup => cleanup()); vi.useRealTimers(); });
+beforeEach(() => { vi.useFakeTimers(); customEmojis.value = []; prefer.s.showingAnimatedImages = 'always'; });
+afterEach(() => { cleanups.splice(0).forEach(cleanup => cleanup()); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 function mount() {
-	const props = ref({ name: ':cat@.:', url: undefined as string | undefined, fallbackToImage: true });
+	const props = ref({ name: ':cat@.:', url: undefined as string | undefined, fallbackToImage: true, inViewport: true });
 	const host = window.document.createElement('div');
 	const app = createApp({ render: () => h(Emoji, props.value) });
 	app.mount(host);
@@ -54,10 +52,12 @@ describe('custom emoji image recovery', () => {
 		expect(view.image().getAttribute('src')).toBe('/emoji/cat.webp');
 		view.image().dispatchEvent(new Event('error')); await nextTick();
 		expect(view.host.textContent).toBe(':cat:');
-		await vi.advanceTimersByTimeAsync(1500);
+		await vi.advanceTimersByTimeAsync(4999);
+		expect(view.host.querySelector('img')).toBeNull();
+		await vi.advanceTimersByTimeAsync(2001);
 		expect(view.image().getAttribute('src')).toBe('/emoji/cat.webp');
 		view.image().dispatchEvent(new Event('error')); await nextTick();
-		await vi.advanceTimersByTimeAsync(1500);
+		await vi.advanceTimersByTimeAsync(7000);
 		expect(view.host.querySelector('img')).toBeNull();
 		expect(view.host.innerHTML).not.toContain('dummy.png');
 	});
@@ -70,6 +70,65 @@ describe('custom emoji image recovery', () => {
 		view.image().dispatchEvent(new Event('error')); await nextTick();
 		window.dispatchEvent(new Event('online')); await nextTick();
 		expect(view.image().getAttribute('src')).toContain(encodeURIComponent('https://example.test/new.png'));
+	});
+	test('staggers concurrent failures after the proxy retry interval', async () => {
+		const first = mount();
+		const second = mount();
+		vi.spyOn(Math, 'random').mockReturnValueOnce(0).mockReturnValueOnce(0.75);
+		first.image().dispatchEvent(new Event('error'));
+		second.image().dispatchEvent(new Event('error'));
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(first.image()).not.toBeNull();
+		expect(second.image()).toBeNull();
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(second.image()).not.toBeNull();
+	});
+	test('retains the backoff and its retry limit while idle images switch variants', async () => {
+		prefer.s.showingAnimatedImages = 'inactive';
+		const view = mount();
+		vi.spyOn(Math, 'random').mockReturnValue(0.5);
+		view.image().dispatchEvent(new Event('error'));
+		await vi.advanceTimersByTimeAsync(5000);
+		expect(view.image()).toBeNull();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(view.image().getAttribute('src')).toContain('static=1');
+		view.image().dispatchEvent(new Event('error'));
+		await nextTick();
+		window.dispatchEvent(new Event('mousemove'));
+		await nextTick();
+		expect(view.image()).toBeNull();
+		await vi.advanceTimersByTimeAsync(15000);
+		expect(view.image()).toBeNull();
+	});
+	test('does not refetch offscreen on activity or bypass backoff on repeated viewport entries', async () => {
+		prefer.s.showingAnimatedImages = 'inactive';
+		const view = mount();
+		vi.spyOn(Math, 'random').mockReturnValue(0.5);
+		await vi.advanceTimersByTimeAsync(5000);
+		const staticImage = view.image();
+		expect(staticImage.getAttribute('src')).toContain('static=1');
+		view.props.value.inViewport = false;
+		await nextTick();
+		window.dispatchEvent(new Event('mousemove'));
+		await nextTick();
+		expect(view.image()).toBe(staticImage);
+		view.props.value.inViewport = true;
+		await nextTick();
+		view.image().dispatchEvent(new Event('error'));
+		await nextTick();
+		view.props.value.inViewport = false;
+		await nextTick();
+		await vi.advanceTimersByTimeAsync(1000);
+		view.props.value.inViewport = true;
+		await nextTick();
+		expect(view.image()).toBeNull();
+		view.props.value.inViewport = false;
+		await nextTick();
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(view.image()).toBeNull();
+		view.props.value.inViewport = true;
+		await nextTick();
+		expect(view.image()).not.toBeNull();
 	});
 	test('ignores a late error from an image replaced when the component is reused', async () => {
 		const view = mount();

@@ -36,11 +36,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { computed, defineAsyncComponent, onMounted, onUnmounted, inject, ref, useTemplateRef, watch } from 'vue';
-import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath } from '@@/js/emoji-name.js';
+import { computed, defineAsyncComponent, onUnmounted, inject, ref, useTemplateRef, watch } from 'vue';
+import { normalizeCustomEmojiName, isLocalCustomEmojiName, getCustomEmojiImagePath, isCustomEmojiImagePath } from '@@/js/emoji-name.js';
 import type { MenuItem } from '@/types/menu.js';
 import { getProxiedImageUrl, getStaticImageUrl } from '@/utility/media-proxy.js';
-import { customEmojis } from '@/custom-emojis.js';
+import { customEmojisMap } from '@/custom-emojis.js';
 import * as os from '@/os.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { copyToClipboard } from '@/utility/copy-to-clipboard.js';
@@ -53,7 +53,7 @@ import { makeEmojiMuteKey, mute as muteEmoji, unmute as unmuteEmoji, checkMuted 
 // 旗鯖fork: 本家 2026.6.0 から取り込み: 絵文字メニューから直接パレット追加
 import { addToEmojiPalette } from '@/utility/emoji-palette.js';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
 	name: string;
 	normal?: boolean;
 	noStyle?: boolean;
@@ -64,7 +64,8 @@ const props = defineProps<{
 	menuReaction?: boolean;
 	fallbackToImage?: boolean;
 	ignoreMuted?: boolean;
-}>();
+	inViewport?: boolean;
+}>(), { inViewport: true, host: undefined, url: undefined });
 
 const el = useTemplateRef('el');
 defineExpose({ $el: el });
@@ -82,9 +83,7 @@ const rawUrl = computed(() => {
 		return props.url;
 	}
 	if (isLocal.value) {
-		// The catalog arrives asynchronously and can change after emoji approval.
-		// A plain Map does not invalidate this computed value when it is populated.
-		return customEmojis.value.find(emoji => emoji.name === customEmojiName.value)?.url
+		return customEmojisMap.get(customEmojiName.value)?.url
 			?? getCustomEmojiImagePath(customEmojiName.value, props.host);
 	}
 	return getCustomEmojiImagePath(customEmojiName.value, props.host);
@@ -92,12 +91,10 @@ const rawUrl = computed(() => {
 
 const playAnimation = ref(true);
 if (prefer.s.showingAnimatedImages === 'interaction') playAnimation.value = false;
-let playAnimationTimer = window.setTimeout(() => playAnimation.value = false, 5000);
+let playAnimationTimer: number | undefined;
 const url = computed(() => {
-	if (rawUrl.value == null) return undefined;
-
 	const proxied =
-		(rawUrl.value.startsWith('/emoji/') || (props.useOriginalSize && isLocal.value))
+		(isCustomEmojiImagePath(rawUrl.value) || (props.useOriginalSize && isLocal.value))
 			? rawUrl.value
 			: getProxiedImageUrl(
 				rawUrl.value,
@@ -121,6 +118,15 @@ const useFallback = ref(false);
 const renderedUrl = computed(() => useFallback.value ? fallbackUrl.value : url.value);
 let retryTimer: number | undefined;
 let retried = false;
+let retryDue = false;
+const failedUrls = new Set<string>();
+
+function resumeRetry() {
+	if (!retryDue || !props.inViewport) return;
+	retryDue = false;
+	failedUrls.delete(url.value);
+	errored.value = false;
+}
 
 function resetImage() {
 	window.clearTimeout(retryTimer);
@@ -128,9 +134,16 @@ function resetImage() {
 	useFallback.value = false;
 	errored.value = false;
 	retried = false;
+	retryDue = false;
+	failedUrls.clear();
 }
 
-watch([url, fallbackUrl], resetImage);
+watch([rawUrl, customEmojiName, () => props.host], resetImage);
+watch([url, fallbackUrl], () => {
+	if (retryTimer !== undefined || retryDue) return;
+	useFallback.value = false;
+	errored.value = failedUrls.has(url.value);
+});
 
 function onImageError(event: Event) {
 	// Ignore a late error from the image replaced by a newly resolved URL.
@@ -140,10 +153,16 @@ function onImageError(event: Event) {
 		return;
 	}
 	errored.value = true;
+	failedUrls.add(url.value);
 	if (retried) return;
 	retried = true;
-	// Transient proxy/network failures must not become a permanent placeholder.
-	retryTimer = window.setTimeout(() => { errored.value = false; }, 1500);
+	// The media proxy asks clients to wait five seconds when it is busy.
+	// Stagger thumbnails that failed together instead of retrying them in one burst.
+	retryTimer = window.setTimeout(() => {
+		retryTimer = undefined;
+		retryDue = true;
+		resumeRetry();
+	}, 5000 + Math.floor(Math.random() * 2000));
 }
 
 function onClick(ev: MouseEvent) {
@@ -161,7 +180,7 @@ function onClick(ev: MouseEvent) {
 			text: `:${targetName}:`,
 		});
 
-		if (isLocal.value || (customEmojis.value.find(it => it.name === customEmojiName.value)?.name ?? null)) {
+		if (isLocal.value || customEmojisMap.has(customEmojiName.value)) {
 			menuItems.push({
 				text: i18n.ts.copy,
 				icon: 'ti ti-copy',
@@ -295,25 +314,26 @@ function resetTimer() {
 	playAnimationTimer = window.setTimeout(() => playAnimation.value = false, 5000);
 }
 
-onMounted(() => {
+watch(() => props.inViewport, (visible, _, onCleanup) => {
+	if (!visible) return;
+	resumeRetry();
 	window.addEventListener('online', resetImage);
-	if (prefer.s.showingAnimatedImages === 'inactive') {
+	if (prefer.s.showingAnimatedImages === 'inactive' && !prefer.s.disableShowingAnimatedImages) {
+		resetTimer();
 		window.addEventListener('mousemove', resetTimer);
 		window.addEventListener('touchstart', resetTimer, { passive: true });
 		window.addEventListener('touchend', resetTimer);
 	}
-});
-
-onUnmounted(() => {
-	window.clearTimeout(playAnimationTimer);
-	window.clearTimeout(retryTimer);
-	window.removeEventListener('online', resetImage);
-	if (prefer.s.showingAnimatedImages === 'inactive') {
+	onCleanup(() => {
+		window.clearTimeout(playAnimationTimer);
+		window.removeEventListener('online', resetImage);
 		window.removeEventListener('mousemove', resetTimer);
 		window.removeEventListener('touchstart', resetTimer);
 		window.removeEventListener('touchend', resetTimer);
-	}
-});
+	});
+}, { immediate: true });
+
+onUnmounted(() => window.clearTimeout(retryTimer));
 </script>
 
 <style lang="scss" module>

@@ -22,20 +22,21 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div ref="emojisEl" class="emojis" tabindex="-1">
 		<section class="result">
 			<div v-if="searchResultCustom.length > 0" class="body">
-				<button
+				<XItem
 					v-for="emoji in searchResultCustom"
 					:key="emoji.name"
+					v-slot="{ visible }"
 					class="_button item"
 					:disabled="!canReact(emoji)"
 					:title="emoji.name"
 					tabindex="0"
 					@click="chosen(emoji, $event)"
 				>
-					<MkCustomEmoji class="emoji" :name="emoji.name" :fallbackToImage="true"/>
-				</button>
+					<MkCustomEmoji class="emoji" :inViewport="visible" :name="emoji.name" :fallbackToImage="true"/>
+				</XItem>
 			</div>
 			<div v-if="searchResultUnicode.length > 0" class="body">
-				<button
+				<XItem
 					v-for="emoji in searchResultUnicode"
 					:key="emoji.name"
 					class="_button item"
@@ -44,26 +45,28 @@ SPDX-License-Identifier: AGPL-3.0-only
 					@click="chosen(emoji, $event)"
 				>
 					<MkEmoji class="emoji" :emoji="emoji.char"/>
-				</button>
+				</XItem>
 			</div>
 		</section>
 
 		<div v-if="tab === 'index'" class="group index">
 			<section v-if="showPinned && (pinned && pinned.length > 0)">
 				<div class="body">
-					<button
+					<XItem
 						v-for="emoji in pinnedEmojisDef"
 						:key="getKey(emoji)"
+						v-slot="{ visible }"
 						:data-emoji="getKey(emoji)"
+						:aria-label="getKey(emoji)"
 						class="_button item"
 						:disabled="!canReact(emoji)"
 						tabindex="0"
 						@pointerenter="computeButtonTitle"
 						@click="chosen(emoji, $event)"
 					>
-						<MkCustomEmoji v-if="!emoji.hasOwnProperty('char')" class="emoji" :name="getKey(emoji)" :normal="true"/>
+						<MkCustomEmoji v-if="!emoji.hasOwnProperty('char')" class="emoji" :inViewport="visible" :name="getKey(emoji)" :normal="true"/>
 						<MkEmoji v-else class="emoji" :emoji="getKey(emoji)" :normal="true"/>
-					</button>
+					</XItem>
 					<button v-tooltip="i18n.ts.settings" class="_button config" @click="settings"><i class="ti ti-settings"></i></button>
 				</div>
 			</section>
@@ -71,22 +74,24 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<section>
 				<header class="_acrylic"><i class="ti ti-clock ti-fw"></i> {{ i18n.ts.recentUsed }}</header>
 				<div class="body">
-					<button
+					<XItem
 						v-for="emoji in recentlyUsedEmojisDef"
 						:key="getKey(emoji)"
+						v-slot="{ visible }"
 						class="_button item"
 						:disabled="!canReact(emoji)"
 						:data-emoji="getKey(emoji)"
+						:aria-label="getKey(emoji)"
 						@pointerenter="computeButtonTitle"
 						@click="chosen(emoji, $event)"
 					>
-						<MkCustomEmoji v-if="!emoji.hasOwnProperty('char')" class="emoji" :name="getKey(emoji)" :normal="true"/>
+						<MkCustomEmoji v-if="!emoji.hasOwnProperty('char')" class="emoji" :inViewport="visible" :name="getKey(emoji)" :normal="true"/>
 						<MkEmoji v-else class="emoji" :emoji="getKey(emoji)" :normal="true"/>
-					</button>
+					</XItem>
 				</div>
 			</section>
 		</div>
-		<div v-once class="group">
+		<div v-memo="[customEmojiFolderRoot, targetNote]" class="group">
 			<header class="_acrylic">{{ i18n.ts.customEmojis }}</header>
 			<XSection
 				v-for="child in customEmojiFolderRoot.children"
@@ -129,6 +134,7 @@ import type {
 	UnicodeEmojiDef,
 	CustomEmojiFolderTree,
 } from '@@/js/emojilist.js';
+import XItem, { provideEmojiPickerViewport } from '@/components/MkEmojiPicker.item.vue';
 import XSection from '@/components/MkEmojiPicker.section.vue';
 import MkRippleEffect from '@/components/MkRippleEffect.vue';
 import * as os from '@/os.js';
@@ -166,6 +172,7 @@ const emit = defineEmits<{
 
 const searchEl = useTemplateRef('searchEl');
 const emojisEl = useTemplateRef('emojisEl');
+provideEmojiPickerViewport(emojisEl);
 
 const {
 	emojiPickerScale,
@@ -191,8 +198,6 @@ const searchResultCustom = ref<Misskey.entities.EmojiSimple[]>([]);
 const searchResultUnicode = ref<UnicodeEmojiDef[]>([]);
 const tab = ref<'index' | 'custom' | 'unicode' | 'tags'>('index');
 
-const customEmojiFolderRoot: CustomEmojiFolderTree = { value: '', category: '', children: [] };
-
 function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): CustomEmojiFolderTree {
 	const parts = input.split('/').map(p => p.trim());
 	let currentNode: CustomEmojiFolderTree = root;
@@ -212,17 +217,20 @@ function parseAndMergeCategories(input: string, root: CustomEmojiFolderTree): Cu
 	return currentNode;
 }
 
-customEmojiCategories.value.forEach(ec => {
-	if (ec !== null) {
-		parseAndMergeCategories(ec, customEmojiFolderRoot);
+const customEmojiFolderRoot = computed(() => {
+	const root: CustomEmojiFolderTree = { value: '', category: '', children: [] };
+	for (const category of customEmojiCategories.value) {
+		if (category !== null) parseAndMergeCategories(category, root);
 	}
+	parseAndMergeCategories('', root);
+	return root;
 });
-
-parseAndMergeCategories('', customEmojiFolderRoot);
 
 watch(q, () => {
 	if (emojisEl.value) emojisEl.value.scrollTop = 0;
+});
 
+watch([q, customEmojis], () => {
 	if (q.value === '') {
 		searchResultCustom.value = [];
 		searchResultUnicode.value = [];
@@ -236,7 +244,7 @@ watch(q, () => {
 		const emojis = customEmojis.value;
 		const matches = new Set<Misskey.entities.EmojiSimple>();
 
-		const exactMatch = emojis.find(emoji => emoji.name === newQ);
+		const exactMatch = customEmojisMap.get(newQ);
 		if (exactMatch) matches.add(exactMatch);
 
 		if (newQ.includes(' ')) { // AND検索
@@ -259,11 +267,6 @@ watch(q, () => {
 				}
 			}
 		} else {
-			if (customEmojisMap.has(newQ)) {
-				matches.add(customEmojisMap.get(newQ)!);
-			}
-			if (matches.size >= max) return matches;
-
 			for (const emoji of emojis) {
 				if (emoji.aliases.some(alias => alias === newQ)) {
 					matches.add(emoji);

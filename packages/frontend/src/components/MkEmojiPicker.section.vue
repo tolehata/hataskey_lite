@@ -11,18 +11,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 		<i class="toggle ti-fw" :class="shown ? 'ti ti-chevron-down' : 'ti ti-chevron-up'"></i> <slot></slot> (<i class="ti ti-icons"></i>: {{ emojis.length }})
 	</header>
 	<div v-if="shown" class="body">
-		<button
+		<XItem
 			v-for="emoji in emojis"
 			:key="emoji"
+			v-slot="{ visible }"
 			:data-emoji="emoji"
+			:aria-label="emoji"
 			class="_button item"
 			:disabled="disabledEmojis?.value.includes(emoji)"
 			@pointerenter="computeButtonTitle"
 			@click="emit('chosen', emoji, $event)"
 		>
-			<MkCustomEmoji v-if="emoji[0] === ':'" class="emoji" :name="emoji" :normal="true" :fallbackToImage="true"/>
+			<MkCustomEmoji v-if="emoji[0] === ':'" class="emoji" :inViewport="visible" :name="emoji" :normal="true" :fallbackToImage="true"/>
 			<MkEmoji v-else class="emoji" :emoji="emoji" :normal="true"/>
-		</button>
+		</XItem>
 	</div>
 </section>
 <!-- フォルダの中にはカスタム絵文字やフォルダがある -->
@@ -44,18 +46,20 @@ SPDX-License-Identifier: AGPL-3.0-only
 		</MkEmojiPickerSection>
 	</div>
 	<div v-if="shown" class="body">
-		<button
+		<XItem
 			v-for="emoji in emojis"
 			:key="emoji"
+			v-slot="{ visible }"
 			:data-emoji="emoji"
+			:aria-label="emoji"
 			class="_button item"
 			:disabled="disabledEmojis?.value.includes(emoji)"
 			@pointerenter="computeButtonTitle"
 			@click="emit('chosen', emoji, $event)"
 		>
-			<MkCustomEmoji v-if="emoji[0] === ':'" class="emoji" :name="emoji" :normal="true"/>
+			<MkCustomEmoji v-if="emoji[0] === ':'" class="emoji" :inViewport="visible" :name="emoji" :normal="true"/>
 			<MkEmoji v-else class="emoji" :emoji="emoji" :normal="true"/>
-		</button>
+		</XItem>
 	</div>
 </section>
 </template>
@@ -67,6 +71,7 @@ import type { Ref } from 'vue';
 import type { CustomEmojiFolderTree } from '@@/js/emojilist.js';
 import { i18n } from '@/i18n.js';
 import { customEmojis } from '@/custom-emojis.js';
+import XItem from '@/components/MkEmojiPicker.item.vue';
 import MkEmojiPickerSection from '@/components/MkEmojiPicker.section.vue';
 
 const props = defineProps<{

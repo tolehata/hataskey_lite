@@ -16,7 +16,7 @@ vi.mock('@/preferences.js', async () => {
 		commit: vi.fn((_key: string, value: string[]) => { muted.value = value; }),
 	} };
 });
-vi.mock('@/custom-emojis.js', async () => ({ customEmojis: (await import('vue')).ref([]) }));
+vi.mock('@/custom-emojis.js', () => ({ customEmojisMap: new Map() }));
 vi.mock('@/utility/media-proxy.js', () => ({ getProxiedImageUrl: (url: string) => url, getStaticImageUrl: (url: string) => url }));
 vi.mock('@@/js/emojilist.js', () => ({ colorizeEmoji: (emoji: string) => emoji, getEmojiName: (emoji: string) => emoji }));
 vi.mock('@@/js/emoji-base.js', () => ({ char2fluentEmojiFilePath: () => '/emoji.png', char2twemojiFilePath: () => '/emoji.png' }));
