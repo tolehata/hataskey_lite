@@ -310,6 +310,22 @@ export class ReversiService implements OnModuleInit {
 
 	@bindThis
 	private async startGame(game: MiReversiGame) {
+		// 上流 2026.11.1: 不正なマップでは開始せず、両者の準備状態を解除する
+		if (!Reversi.isValidMap(game.map)) {
+			const updatedGame = {
+				...game,
+				user1Ready: false,
+				user2Ready: false,
+			};
+			await this.cacheGame(updatedGame);
+
+			this.globalEventService.publishReversiGameStream(game.id, 'changeReadyStates', {
+				user1: false,
+				user2: false,
+			});
+			return;
+		}
+
 		let bw: number;
 		if (game.bw === 'random') {
 			bw = Math.random() > 0.5 ? 1 : 2;
@@ -413,7 +429,8 @@ export class ReversiService implements OnModuleInit {
 	public isValidReversiUpdateValue<K extends typeof reversiUpdateKeys[number] & keyof MiReversiGame>(key: K, value: unknown): value is MiReversiGame[K] {
 		switch (key) {
 			case 'map':
-				return Array.isArray(value) && value.every(row => typeof row === 'string');
+				// 上流 2026.11.1: 大きさ・形・使える文字まで検証する
+				return Reversi.isValidMap(value);
 			case 'bw':
 				return typeof value === 'string' && ['random', '1', '2'].includes(value);
 			case 'isLlotheo':

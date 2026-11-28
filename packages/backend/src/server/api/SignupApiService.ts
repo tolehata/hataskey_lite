@@ -342,6 +342,12 @@ export class SignupApiService {
 
 		const code = body['code'];
 
+		// 上流 2026.11.1: 文字列以外（オブジェクトなど）を検索条件に渡させない
+		if (typeof code !== 'string') {
+			reply.code(400);
+			return;
+		}
+
 		try {
 			const pendingUser = await this.userPendingsRepository.findOneByOrFail({ code });
 

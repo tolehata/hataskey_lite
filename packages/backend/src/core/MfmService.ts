@@ -14,6 +14,7 @@ import { normalizeTag } from '@/misc/normalize-tag.js';
 import { normalizeQuoteUrl } from '@/misc/ap-quote.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
+import { parseUntrustedHtmlFragment } from '@/misc/parse-untrusted-html-fragment.js';
 import type { DefaultTreeAdapterMap } from 'parse5';
 import type * as mfm from 'mfm-js';
 
@@ -42,7 +43,8 @@ export class MfmService {
 		const normalizedHashtagNames = options.hashtagNames == null ? undefined : new Set<string>(options.hashtagNames.map(x => normalizeTag(x)));
 		const quoteUrls = new Set(options.quoteUrls?.map(normalizeQuoteUrl).filter((url): url is string => url != null));
 
-		const dom = parse5.parseFragment(html);
+		// 旗鯖fork: 上流 2026.11.1 のセキュリティ修正に相当する上限つきパース（parse5 は閉じタグの無い入れ子で二乗時間になる）
+		const dom = parseUntrustedHtmlFragment(html);
 
 		let text = '';
 

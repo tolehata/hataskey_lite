@@ -949,8 +949,13 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 					if (!isThreadMuted) {
 						nm.push(data.reply.userId, 'reply');
-						this.globalEventService.publishMainStream(data.reply.userId, 'reply', noteObj);
-						this.webhookService.enqueueUserWebhook(data.reply.userId, 'reply', { note: noteObj });
+
+						// 上流 2026.11.1: noteObj は skipHide で pack されているため、受信者向けに pack し直す
+						const packedForReplyUser = await this.packForRecipient(note, data.reply.userId);
+						if (packedForReplyUser != null) {
+							this.globalEventService.publishMainStream(data.reply.userId, 'reply', packedForReplyUser);
+							this.webhookService.enqueueUserWebhook(data.reply.userId, 'reply', { note: packedForReplyUser });
+						}
 					}
 				}
 			}
@@ -966,8 +971,12 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 				// Publish event
 				if ((user.id !== data.renote.userId) && data.renote.userHost === null) {
-					this.globalEventService.publishMainStream(data.renote.userId, 'renote', noteObj);
-					this.webhookService.enqueueUserWebhook(data.renote.userId, 'renote', { note: noteObj });
+					// 上流 2026.11.1: noteObj は skipHide で pack されているため、受信者向けに pack し直す
+					const packedForRenoteUser = await this.packForRecipient(note, data.renote.userId);
+					if (packedForRenoteUser != null) {
+						this.globalEventService.publishMainStream(data.renote.userId, 'renote', packedForRenoteUser);
+						this.webhookService.enqueueUserWebhook(data.renote.userId, 'renote', { note: packedForRenoteUser });
+					}
 				}
 			}
 
@@ -1124,6 +1133,23 @@ export class NoteCreateService implements OnApplicationShutdown {
 			// Create notification
 			nm.push(u.id, 'mention');
 		}
+	}
+
+	/**
+	 * 個人宛てのストリーム・Webhookに流すノートを、受信者の閲覧権限で pack し直す。
+	 * 受信者から見えない（非表示扱い・非公開チャンネル）場合は null を返す。
+	 * 上流 2026.11.1 のセキュリティ修正（skipHide で pack したノートをそのまま流していた）の移植。
+	 */
+	@bindThis
+	private async packForRecipient(note: MiNote, recipientId: MiUser['id']): Promise<Packed<'Note'> | null> {
+		let packed: Packed<'Note'>;
+		try {
+			packed = await this.noteEntityService.pack(note, { id: recipientId }, { detail: true });
+		} catch (error) {
+			if (error instanceof PrivateChannelNoteVisibilityError) return null;
+			throw error;
+		}
+		return packed.isHidden ? null : packed;
 	}
 
 	@bindThis

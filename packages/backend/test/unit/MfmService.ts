@@ -8,16 +8,15 @@ import * as assert from 'assert';
 import * as mfm from 'mfm-js';
 import { Test } from '@nestjs/testing';
 
-import { CoreModule } from '@/core/CoreModule.js';
 import { MfmService } from '@/core/MfmService.js';
-import { GlobalModule } from '@/GlobalModule.js';
+import { DI } from '@/di-symbols.js';
 
 describe('MfmService', () => {
 	let mfmService: MfmService;
 
 	beforeAll(async () => {
 		const app = await Test.createTestingModule({
-			imports: [GlobalModule, CoreModule],
+			providers: [MfmService, { provide: DI.config, useValue: { url: 'http://127.0.0.1:3000' } }],
 		}).compile();
 		mfmService = app.get<MfmService>(MfmService);
 	});
