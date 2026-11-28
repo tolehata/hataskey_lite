@@ -9,22 +9,18 @@ function fixture() {
 	const memos = { findBy: vi.fn(async (_query: { userId: string; targetUserId: FindOperator<string[]> }) => []) };
 	const query = { where: vi.fn().mockReturnThis(), innerJoinAndSelect: vi.fn().mockReturnThis(), getMany: vi.fn(async () => []) };
 	const pins = { createQueryBuilder: vi.fn(() => query) };
-	const charms = new Map([['target', { id: 'charm' }]]);
-	const flowers = new Map([['target', true]]);
 	const service = Object.assign(Object.create(UserEntityService.prototype), {
 		userProfilesRepository: profiles,
 		userMemosRepository: memos,
 		userNotePiningsRepository: pins,
-		avatarDecorationService: { getHataskFlowerCompletions: vi.fn(async () => flowers) },
 	}) as UserEntityService;
 	const pack = vi.fn(async (user: MiUser, _me: unknown, options: unknown) => ({ id: user.id, options }));
 	const relations = vi.fn(async () => new Map());
 	Object.defineProperties(service, {
 		pack: { value: pack },
-		packNoteCharms: { value: vi.fn(async () => charms) },
 		getRelations: { value: relations },
 	});
-	return { service, profiles, memos, pins, pack, relations, charms, flowers };
+	return { service, profiles, memos, pins, pack, relations };
 }
 
 const user = { id: 'target' } as MiUser;
@@ -38,7 +34,7 @@ describe('UserEntityService.packMany lookups', () => {
 		expect(f.relations).not.toHaveBeenCalled();
 		expect(f.pins.createQueryBuilder).not.toHaveBeenCalled();
 		expect(f.pack).toHaveBeenCalledWith(user, { id: 'viewer' }, expect.objectContaining({
-			schema: 'UserLite', noteCharms: f.charms, hataskFlowerCompletions: f.flowers,
+			schema: 'UserLite',
 		}));
 	});
 

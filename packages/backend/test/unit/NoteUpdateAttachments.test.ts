@@ -45,7 +45,7 @@ describe('note edit stream', () => {
 			{ isLocalUser: () => host == null } as never, { publishNoteStream } as never,
 			{} as never, {} as never, {} as never, {} as never, search as never,
 			{ write: vi.fn() } as never, { recordHistory: vi.fn() } as never,
-			{ isCandidate: () => false } as never, { populateEmojis } as never,
+			{ populateEmojis } as never,
 		);
 		services.push(service);
 		const updatedAt = new Date('2026-11-01T10:00:00Z');
@@ -147,7 +147,6 @@ describe('notes/update attachments', () => {
 			{ unindexNote: vi.fn(), indexNote: vi.fn() } as never,
 			{ write: vi.fn() } as never,
 			{ recordHistory: vi.fn() } as never,
-			{ isCandidate: () => false, onNoteUpdatedInTransaction: vi.fn().mockResolvedValue(null) } as never,
 			{} as never,
 		);
 		services.push(service);
