@@ -25,6 +25,7 @@ textarea の直後（同じ親）に置く。帯か吹き出しか・太さ・�
 	:variant="variant"
 	:density="density"
 	:anchorRect="anchorRect"
+	:lineRect="lineRect"
 	:theme="theme"
 	@pick="i => suggest.pick(i, 'pointer')"
 	@close="suggest.close()"
@@ -59,6 +60,8 @@ const suggest = useEmojiWordSuggest({ textarea: toRef(props, 'textarea'), text, 
 const underlineEl = useTemplateRef('underlineEl');
 const anchorWidth = ref(Number.POSITIVE_INFINITY);
 const anchorRect = ref<DOMRect | null>(null);
+/** 入力中の行（下線の範囲）。上に入らないとき、候補はこの行の下に出る（文字に被さらない） */
+const lineRect = ref<DOMRect | null>(null);
 const theme = ref<Record<string, string>>({});
 
 const density = computed<'normal' | 'compact' | 'touch'>(() => touch ? 'touch' : anchorWidth.value <= COMPACT_MAX_WIDTH ? 'compact' : 'normal');
@@ -75,7 +78,8 @@ function updateAnchor() {
 	anchorWidth.value = stripRect.width > 0 ? stripRect.width : Number.POSITIVE_INFINITY;
 	if (suggest.items.value.length === 0) return;
 	theme.value = readEmojiWordSuggestTheme(strip);
-	anchorRect.value = variant.value === 'bubble' ? (underlineEl.value?.rangeRect() ?? stripRect) : stripRect;
+	lineRect.value = underlineEl.value?.rangeRect() ?? null;
+	anchorRect.value = variant.value === 'bubble' ? (lineRect.value ?? stripRect) : stripRect;
 }
 
 // 候補が変わるたび、下線が描かれてから位置を取り直す

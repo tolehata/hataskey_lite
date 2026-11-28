@@ -27,13 +27,15 @@ const cleanup: (() => void)[] = [];
 beforeEach(() => { vi.useFakeTimers(); Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true }); });
 afterEach(() => { cleanup.splice(0).forEach(run => run()); vi.useRealTimers(); vi.restoreAllMocks(); });
 
-function mount(initial: Partial<{ items: EmojiWordMatch[]; focus: number; selecting: boolean; armed: boolean; variant: 'bubble' | 'strip'; density: 'normal' | 'compact' | 'touch'; anchorRect: DOMRect | null }> = {}) {
-	const props = reactive({ items: ITEMS, focus: 0, selecting: false, armed: true, variant: 'strip' as 'bubble' | 'strip', density: 'normal' as 'normal' | 'compact' | 'touch', anchorRect: rect(500) as DOMRect | null, theme: { '--sg-bg': '#fff' }, ...initial });
+function mount(initial: Partial<{ items: EmojiWordMatch[]; focus: number; selecting: boolean; armed: boolean; variant: 'bubble' | 'strip'; density: 'normal' | 'compact' | 'touch'; anchorRect: DOMRect | null; lineRect: DOMRect | null }> = {}) {
+	const props = reactive({ items: ITEMS, focus: 0, selecting: false, armed: true, variant: 'strip' as 'bubble' | 'strip', density: 'normal' as 'normal' | 'compact' | 'touch', anchorRect: rect(500) as DOMRect | null, lineRect: rect(510, 120, 60, 22) as DOMRect | null, theme: { '--sg-bg': '#fff' }, ...initial });
 	const onPick = vi.fn();
 	const onClose = vi.fn();
 	const onMute = vi.fn();
+	const emojiMenu = vi.fn();
 	const app = createApp(defineComponent({ render: () => h(MkEmojiWordSuggest, { ...props, onPick, onClose, onMute }) }));
-	app.component('MkCustomEmoji', defineComponent({ props: ['name'], render() { return h('img', { 'data-emoji': this.name }); } }));
+	// 本物の MkCustomEmoji と同じく、絵文字の画像は自分のクリックで伝播を止める（メニューを開く）
+	app.component('MkCustomEmoji', defineComponent({ props: ['name'], render() { return h('img', { 'data-emoji': this.name, onClick: (ev: MouseEvent) => { ev.stopPropagation(); emojiMenu(); } }); } }));
 	app.directive('tooltip', {});
 	const root = window.document.createElement('div');
 	window.document.body.append(root);
@@ -42,7 +44,7 @@ function mount(initial: Partial<{ items: EmojiWordMatch[]; focus: number; select
 	cleanup.push(() => { app.unmount(); root.remove(); });
 	// body へ Teleport されるので、このマウントで増えた分を拾う
 	const el = () => window.document.body.querySelectorAll<HTMLElement>('[data-emoji-word-suggest]')[index] ?? null;
-	return { props, onPick, onClose, onMute, el, chips: () => [...el()!.querySelectorAll<HTMLButtonElement>('[data-index]')] };
+	return { props, onPick, onClose, onMute, emojiMenu, el, chips: () => [...el()!.querySelectorAll<HTMLButtonElement>('[data-index]')] };
 }
 
 describe('MkEmojiWordSuggest', () => {
@@ -62,11 +64,39 @@ describe('MkEmojiWordSuggest', () => {
 		expect(roomy.el()!.querySelector<HTMLElement>('[data-list]')!.style.maxHeight).toBe('184px');
 	});
 
-	test('上の空きが1段にも足りないときは画面の上端（6px）に寄せ、下には出さない', () => {
-		// 40 - 8 < 6 + 1段(40) + 枠(14)：基準の上に置くと画面の外へ出る
-		const view = mount({ anchorRect: rect(40) });
-		expect(view.el()!.style.top).toBe('6px');
+	test('上に1段ぶんも入らないときは、入力中の行の下に出し、口を上向きにする（文字に被さらない）', async () => {
+		// 上の空き 40 - 8 - 6 - 14 = 12 < 1段 48。入力中の行（50〜72）の下 72 + 8 から下へ
+		const view = mount({ anchorRect: rect(40), lineRect: rect(50, 120, 60, 22) });
+		expect(view.el()!.dataset.side).toBe('below');
+		expect(view.el()!.style.top).toBe(`${72 + 8}px`);
 		expect(view.el()!.style.bottom).toBe('');
+		expect(view.el()!.querySelector<HTMLElement>('[data-list]')!.style.maxHeight).toBe('184px');
+		view.props.variant = 'bubble';
+		await nextTick();
+		expect(view.el()!.dataset.side).toBe('below');
+		expect(view.el()!.style.top).toBe(`${72 + 10}px`);
+		// 上に入るときは上（口は下向き）
+		const above = mount({ variant: 'bubble', anchorRect: rect(500), lineRect: rect(500, 120, 60, 22) });
+		expect(above.el()!.dataset.side).toBe('above');
+	});
+
+	test('一覧は1段ぶん（PC 48px・スマホ 60px）を下回らない。入らなければ下へ', () => {
+		// 上の空き 90 - 8 - 6 - 14 = 62
+		const pc = mount({ anchorRect: rect(90), lineRect: rect(90, 120, 60, 22) });
+		expect(pc.el()!.dataset.side).toBe('above');
+		expect(pc.el()!.querySelector<HTMLElement>('[data-list]')!.style.maxHeight).toBe('62px');
+		// 上の空き 82 - 8 - 6 - 14 = 54：PC は入る、スマホ（60）は入らないので下
+		const pcTight = mount({ anchorRect: rect(82), lineRect: rect(82, 120, 60, 22) });
+		expect(pcTight.el()!.dataset.side).toBe('above');
+		const touch = mount({ density: 'touch', anchorRect: rect(82), lineRect: rect(82, 120, 60, 22) });
+		expect(touch.el()!.dataset.side).toBe('below');
+	});
+
+	test('絵文字の絵を押しても入る（絵の部品のクリックに邪魔されない）', () => {
+		const view = mount();
+		view.chips()[1].querySelector('img')!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+		expect(view.onPick).toHaveBeenCalledWith(1);
+		expect(view.emojiMenu).not.toHaveBeenCalled();
 	});
 
 	test('候補12件は折り返し、横スクロールしない', () => {

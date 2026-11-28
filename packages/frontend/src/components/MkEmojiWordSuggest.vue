@@ -13,6 +13,7 @@ body へ Teleport して position: fixed で置く（投稿ダイアログ・デ
 		data-emoji-word-suggest
 		:class="[$style.root, variant === 'bubble' ? $style.bubble : $style.strip, density === 'compact' ? $style.compact : density === 'touch' ? $style.touch : null]"
 		:style="rootStyle"
+		:data-side="side"
 		:data-arming="armed ? undefined : 'true'"
 		role="listbox"
 		:aria-label="copy.candidates.replace('{word}', currentWord)"
@@ -41,8 +42,8 @@ body へ Teleport して position: fixed で置く（投稿ダイアログ・デ
 				@pointerup="cancelPress"
 				@pointerleave="cancelPress"
 				@pointercancel="cancelPress"
-				@click="onChipClick(i)"
-			>
+				@click.capture.stop="onChipClick(i)"
+			><!-- 捕捉段階で受ける：中の絵文字の部品（MkCustomEmoji）は自分のクリックで伝播を止めるので、通常の @click だと絵を押したときに届かない -->
 				<MkCustomEmoji :name="`:${item.name}:`" :normal="true" :fallbackToImage="true" :class="$style.emoji"/>
 				<span :class="$style.name">{{ item.name }}</span>
 			</button>
@@ -95,6 +96,8 @@ const props = defineProps<{
 	density: 'normal' | 'compact' | 'touch';
 	/** 帯なら投稿欄の矩形、吹き出しなら置き換わる言葉の矩形（画面座標） */
 	anchorRect: DOMRect | null;
+	/** 入力中の行（置き換わる言葉）の矩形。上に入らず下へ出すときは、この行の下に置く */
+	lineRect?: DOMRect | null;
 	/** --sg-bg / --sg-fg / --sg-accent / --sg-line */
 	theme: Record<string, string>;
 }>();
@@ -118,7 +121,8 @@ const LONG_PRESS_MUTE_MS = 600;
 const CHROME = { strip: 14, bubble: 68 } as const;
 /** 4段ぶん（emoji-suggest/DESIGN.md §4-1） */
 const MAX_LIST = { normal: 184, compact: 176, touch: 240 } as const;
-const MIN_LIST = 40;
+/** 1段ぶん（候補の高さ＋一覧の余白）。これより低くすると候補1件でも一覧がスクロールになる */
+const MIN_LIST = { normal: 48, compact: 48, touch: 60 } as const;
 
 const rootEl = useTemplateRef('rootEl');
 const listEl = useTemplateRef('listEl');
@@ -127,20 +131,29 @@ const bubbleWidth = ref(0);
 const currentWord = computed(() => props.items[props.focus]?.word ?? props.items[0]?.word ?? '');
 const gap = computed(() => props.variant === 'bubble' ? BUBBLE_GAP : STRIP_GAP);
 
+/** 上に置いたときに一覧へ使える高さ */
+const roomAbove = computed(() => props.anchorRect == null ? 0 : props.anchorRect.top - gap.value - TOP_MARGIN - CHROME[props.variant]);
+/** 入力中の行の下端（下に出すときの基準） */
+const lineBottom = computed(() => props.lineRect?.bottom ?? props.anchorRect?.bottom ?? 0);
+
+// 2026-11-28 利用者の指示：入力中の文字に被さらないよう、上に1段ぶんも入らないときは行の下に出す（口の向きも入れ替える）
+const side = computed<'above' | 'below'>(() => roomAbove.value >= MIN_LIST[props.density] ? 'above' : 'below');
+
 const listMaxHeight = computed(() => {
 	const base = MAX_LIST[props.density];
 	if (props.anchorRect == null) return base;
-	const room = props.anchorRect.top - gap.value - TOP_MARGIN - CHROME[props.variant];
-	return Math.max(MIN_LIST, Math.min(base, Math.floor(room)));
+	const room = side.value === 'above'
+		? roomAbove.value
+		: window.innerHeight - (lineBottom.value + gap.value) - TOP_MARGIN - CHROME[props.variant];
+	return Math.max(MIN_LIST[props.density], Math.min(base, Math.floor(room)));
 });
 
 const rootStyle = computed(() => {
 	const rect = props.anchorRect;
 	if (rect == null) return {};
 	const style: Record<string, string | number> = { ...props.theme, zIndex };
-	// 基準の上に1段ぶんも入らないときは画面の上端に寄せる（下には出さない。DESIGN.md §8）
-	if (rect.top - gap.value - MIN_LIST - CHROME[props.variant] < TOP_MARGIN) style.top = `${TOP_MARGIN}px`;
-	else style.bottom = `${window.innerHeight - (rect.top - gap.value)}px`;
+	if (side.value === 'above') style.bottom = `${window.innerHeight - (rect.top - gap.value)}px`;
+	else style.top = `${lineBottom.value + gap.value}px`;
 	if (props.variant === 'strip') {
 		style.left = `${rect.left + STRIP_INSET}px`;
 		style.width = `${Math.max(0, rect.width - STRIP_INSET * 2)}px`;
@@ -306,6 +319,8 @@ onBeforeUnmount(cancelPress);
 	height: 28px;
 	font-size: 28px;
 	transition: transform 140ms ease-out;
+	/* 絵はクリックの的にしない（押したら必ずボタンが受ける） */
+	pointer-events: none;
 }
 
 .name {
@@ -422,6 +437,24 @@ kbd {
 		border-bottom: 1px solid var(--sg-line);
 		transform: rotate(45deg);
 	}
+
+	/* 行の下に出したときは口を上向きに */
+	&[data-side="below"]::before {
+		top: -6px;
+		bottom: auto;
+		border: 0;
+		border-left: 1px solid var(--sg-line);
+		border-top: 1px solid var(--sg-line);
+	}
+}
+
+/* 行の下に出したときは、下から伸びてくる動きに */
+.root[data-side="below"] {
+	animation-name: sgInBelow;
+}
+
+@keyframes sgInBelow {
+	from { opacity: 0; transform: translateY(-3px); }
 }
 
 .head {
@@ -475,7 +508,7 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.root { animation: none; }
+	.root, .root[data-side="below"] { animation: none; }
 	.chip, .emoji { transition: none; }
 }
 </style>

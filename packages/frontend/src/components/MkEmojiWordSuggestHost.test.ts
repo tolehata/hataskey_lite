@@ -30,8 +30,8 @@ vi.mock('@/composables/use-emoji-word-suggest.js', async () => {
 vi.mock('./MkEmojiWordSuggest.vue', async () => {
 	const { defineComponent, h } = await import('vue');
 	return { default: defineComponent({
-		props: ['items', 'focus', 'selecting', 'armed', 'variant', 'density', 'anchorRect', 'theme'],
-		setup(props) { return () => props.items.length > 0 ? h('div', { 'data-stub': '', 'data-variant': props.variant, 'data-density': props.density }) : null; },
+		props: ['items', 'focus', 'selecting', 'armed', 'variant', 'density', 'anchorRect', 'lineRect', 'theme'],
+		setup(props) { return () => props.items.length > 0 ? h('div', { 'data-stub': '', 'data-variant': props.variant, 'data-density': props.density, 'data-line-top': props.lineRect?.top }) : null; },
 	}) };
 });
 vi.mock('./MkEmojiWordSuggestUnderline.vue', async () => {
@@ -79,6 +79,13 @@ describe('MkEmojiWordSuggestHost', () => {
 		const view = await mount('bubble', 300);
 		expect(view.stub()!.dataset.variant).toBe('strip');
 		expect(view.stub()!.dataset.density).toBe('compact');
+	});
+
+	test('帯でも吹き出しでも、入力中の行の矩形（下線の範囲）を渡す', async () => {
+		const strip = await mount('strip');
+		expect(strip.stub()!.dataset.lineTop).toBe('100');
+		const bubble = await mount('bubble');
+		expect(bubble.stub()!.dataset.lineTop).toBe('100');
 	});
 
 	test('PC で placement=bubble なら吹き出し', async () => {
