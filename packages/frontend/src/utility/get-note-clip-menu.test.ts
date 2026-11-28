@@ -35,7 +35,7 @@ vi.mock('@/local-storage.js', () => ({ miLocalStorage: { getItem: vi.fn(), setIt
 vi.mock('@/utility/add-dividers-between-menu-sections.js', () => ({ addDividersBetweenMenuSections: (...sections: unknown[][]) => sections.flat() }));
 vi.mock('@/components/MkRippleEffect.vue', () => ({ default: {} }));
 vi.mock('@/i.js', () => ({ $i: { id: 'self', policies: { noteEachClipsLimit: 10 } } }));
-vi.mock('@/i18n.js', () => ({ i18n: { ts: { createNew: 'Create', createNewClip: 'Create clip', name: 'Name', description: 'Description', public: 'Public', clipNoteLimitExceeded: 'Limit', _hata: { _navbarNotice: { clipAdded: 'Added to clip', noteDeleted: 'Deleted' } } }, tsx: { confirmToUnclipAlreadyClippedNote: ({ name }: { name: string }) => name } } }));
+vi.mock('@/i18n.js', () => ({ i18n: { ts: { createNew: 'Create', createNewClip: 'Create clip', name: 'Name', description: 'Description', public: 'Public', clipNoteLimitExceeded: 'Limit', _hata: { _navbarNotice: { clipAdded: 'Added to clip', noteDeleted: 'Deleted' }, _copyVisibility: { title: 'Copy visibility' } } }, tsx: { confirmToUnclipAlreadyClippedNote: ({ name }: { name: string }) => name } } }));
 
 const clip = { id: 'clip', name: 'Read later', userId: 'self', notesCount: 1 };
 const note = { id: 'note' };

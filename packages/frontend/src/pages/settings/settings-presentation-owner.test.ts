@@ -274,7 +274,7 @@ describe('Hataskey custom settings category presentation', () => {
 	it('dataへ切替後も同じownerを使用する', async () => {
 		const { category, container } = mountOwner(HataCustomSettings, 'post');
 		const modelCount = mocks.models.mock.calls.length;
-		expect(visibleSwitches(container)).toEqual(['showHashtagButton']);
+		expect(visibleSwitches(container)).toEqual(['showHashtagButton', 'enabled', 'touch']);
 		category.value = 'data';
 		await nextTick();
 		expect(visibleSwitches(container)).toEqual([]);
