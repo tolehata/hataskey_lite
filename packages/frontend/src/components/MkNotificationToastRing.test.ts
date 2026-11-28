@@ -30,6 +30,9 @@ function target(width = 360, height = 120) {
 	element.style.borderTopLeftRadius = '24px';
 	window.document.body.append(element);
 	const bounds = vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, width, height));
+	// 旗鯖fork(2026-11-27): 輪はレイアウトの大きさ（offsetWidth/offsetHeight）で測る。拡大縮小していないときは見た目の大きさと同じ
+	Object.defineProperty(element, 'offsetWidth', { configurable: true, get: () => element.getBoundingClientRect().width });
+	Object.defineProperty(element, 'offsetHeight', { configurable: true, get: () => element.getBoundingClientRect().height });
 	return { element, bounds };
 }
 
@@ -121,5 +124,44 @@ describe('notification outline visibility and measurement', () => {
 		await mount(element, false);
 		expect(element.querySelectorAll('path')).toHaveLength(1);
 		expect(element.querySelector('path')?.getAttribute('stroke-dashoffset')).toBe('0');
+	});
+
+	// 旗鯖fork(2026-11-27 利用者の指摘「モーダルが出ているときに通知が来ると、枠だけ出る・別の場所に出る・枠に沿わない」)
+	it('uses the layout size, not a rectangle shrunk by an opening scale animation', async () => {
+		const { element } = target(324, 108);
+		Object.defineProperty(element, 'offsetWidth', { configurable: true, get: () => 360 });
+		Object.defineProperty(element, 'offsetHeight', { configurable: true, get: () => 120 });
+		await mount(element);
+		expect(element.querySelector('svg')?.getAttribute('viewBox')).toBe('0 0 360 120');
+	});
+
+	it('positions a static host while the outline is drawn on it, and restores the host afterwards', async () => {
+		const { element } = target();
+		const other = target(280, 90).element;
+		other.style.position = 'absolute';
+		const { targetRef } = await mount(element);
+		// 位置の指定が無い置き場（HyDialog の .notice）では、輪が別の祖先を基準に画面の左上などへ出ていた
+		expect(element.style.position).toBe('relative');
+		targetRef.value = other;
+		await nextTick();
+		await nextTick();
+		expect(element.style.position).toBe('');
+		// もともと位置の指定がある置き場は変えない
+		expect(other.style.position).toBe('absolute');
+		// 明示的に static の置き場も同じ（終わったら static に戻す）
+		const explicit = target(200, 50).element;
+		explicit.style.position = 'static';
+		targetRef.value = explicit;
+		await nextTick();
+		await nextTick();
+		expect(explicit.style.position).toBe('relative');
+		targetRef.value = element;
+		await nextTick();
+		await nextTick();
+		expect(explicit.style.position).toBe('static');
+		expect(element.style.position).toBe('relative');
+		app?.unmount();
+		app = undefined;
+		expect(element.style.position).toBe('');
 	});
 });
