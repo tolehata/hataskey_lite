@@ -49,9 +49,9 @@ export function useEmojiWordSuggest(opts: {
 	let lastInsert: { start: number; end: number; word: string } | null = null;
 	/** 戻した直後、同じ位置で同じ候補をすぐまた出さない */
 	let suppress: { pos: number; value: string } | null = null;
-	let armTimer: ReturnType<typeof setTimeout> | null = null;
-	let flashTimer: ReturnType<typeof setTimeout> | null = null;
-	let evaluateTimer: ReturnType<typeof setTimeout> | null = null;
+	let armTimer: number | null = null;
+	let flashTimer: number | null = null;
+	let evaluateTimer: number | null = null;
 
 	function close() {
 		items.value = [];
@@ -61,8 +61,8 @@ export function useEmojiWordSuggest(opts: {
 
 	function arm() {
 		armed.value = false;
-		if (armTimer != null) clearTimeout(armTimer);
-		armTimer = setTimeout(() => { armed.value = true; armTimer = null; }, EMOJI_WORD_ARM_MS);
+		if (armTimer != null) window.clearTimeout(armTimer);
+		armTimer = window.setTimeout(() => { armed.value = true; armTimer = null; }, EMOJI_WORD_ARM_MS);
 	}
 
 	function evaluate() {
@@ -124,8 +124,8 @@ export function useEmojiWordSuggest(opts: {
 		replaceRange(start, end, code);
 		lastInsert = { start, end: start + code.length, word: item.word };
 		flash.value = { start, end: start + code.length };
-		if (flashTimer != null) clearTimeout(flashTimer);
-		flashTimer = setTimeout(() => { flash.value = null; flashTimer = null; }, EMOJI_WORD_FLASH_MS);
+		if (flashTimer != null) window.clearTimeout(flashTimer);
+		flashTimer = window.setTimeout(() => { flash.value = null; flashTimer = null; }, EMOJI_WORD_FLASH_MS);
 		close();
 		const recents = store.s.recentlyUsedEmojis.filter(emoji => emoji !== code);
 		recents.unshift(code);
@@ -210,8 +210,8 @@ export function useEmojiWordSuggest(opts: {
 	function onCompositionEnd() {
 		composing = false;
 		// 確定した文字が value に入るのを待ってから判定する
-		if (evaluateTimer != null) clearTimeout(evaluateTimer);
-		evaluateTimer = setTimeout(() => { evaluateTimer = null; evaluate(); }, 0);
+		if (evaluateTimer != null) window.clearTimeout(evaluateTimer);
+		evaluateTimer = window.setTimeout(() => { evaluateTimer = null; evaluate(); }, 0);
 	}
 
 	function onCaretMove() {
@@ -226,6 +226,7 @@ export function useEmojiWordSuggest(opts: {
 	}
 
 	let bound: HTMLTextAreaElement | null = null;
+
 	function bind(ta: HTMLTextAreaElement | null) {
 		if (bound === ta) return;
 		if (bound != null) {
@@ -263,7 +264,7 @@ export function useEmojiWordSuggest(opts: {
 	onScopeDispose(() => {
 		bind(null);
 		window.removeEventListener('keydown', onKeydown, true);
-		for (const timer of [armTimer, flashTimer, evaluateTimer]) if (timer != null) clearTimeout(timer);
+		for (const timer of [armTimer, flashTimer, evaluateTimer]) if (timer != null) window.clearTimeout(timer);
 	});
 
 	return {

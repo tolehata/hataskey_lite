@@ -358,15 +358,18 @@ const emojiWordSuggestTouch = computed({
 });
 const emojiWordMutedWords = prefer.r['emojiWordSuggest.mutedWords'];
 const emojiWordNewMutedWord = ref('');
+
 function addEmojiWordMutedWord() {
 	const word = emojiWordNewMutedWord.value.trim();
 	if (word === '') return;
 	if (!emojiWordMutedWords.value.includes(word)) prefer.commit('emojiWordSuggest.mutedWords', [...emojiWordMutedWords.value, word]);
 	emojiWordNewMutedWord.value = '';
 }
+
 function removeEmojiWordMutedWord(word: string) {
 	prefer.commit('emojiWordSuggest.mutedWords', emojiWordMutedWords.value.filter(w => w !== word));
 }
+
 // 旗鯖fork(#31): ミュートユーザーのリアクション非表示（端末ローカル）。ベータ機能から正式機能へ移動。
 const hideMutedReactions = computed({
 	get: () => hideMutedReactionsLocal.value,

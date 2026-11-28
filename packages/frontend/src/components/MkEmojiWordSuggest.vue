@@ -165,12 +165,12 @@ watch(() => [props.focus, props.selecting], () => {
 });
 
 // 長押し：候補は拡大して見る（指を離しても入らない）、× はこの言葉では出さない
-let pressTimer: ReturnType<typeof setTimeout> | null = null;
+let pressTimer: number | null = null;
 let suppressClick = false;
 const peek = ref<{ name: string; x: number; bottom: number } | null>(null);
 
 function cancelPress() {
-	if (pressTimer != null) { clearTimeout(pressTimer); pressTimer = null; }
+	if (pressTimer != null) { window.clearTimeout(pressTimer); pressTimer = null; }
 	peek.value = null;
 }
 
@@ -179,7 +179,7 @@ function onChipPointerDown(index: number, ev: PointerEvent) {
 	if (ev.pointerType === 'mouse') return;
 	const target = ev.currentTarget as HTMLElement;
 	cancelPress();
-	pressTimer = setTimeout(() => {
+	pressTimer = window.setTimeout(() => {
 		pressTimer = null;
 		suppressClick = true;
 		const r = target.getBoundingClientRect();
@@ -196,7 +196,7 @@ function onChipClick(index: number) {
 function onClosePointerDown() {
 	suppressClick = false;
 	cancelPress();
-	pressTimer = setTimeout(() => {
+	pressTimer = window.setTimeout(() => {
 		pressTimer = null;
 		suppressClick = true;
 		emit('mute');

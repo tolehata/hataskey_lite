@@ -23,6 +23,7 @@ const { useEmojiWordSuggest } = await import('@/composables/use-emoji-word-sugge
 function template(file: string) {
 	return readFileSync(resolve(process.cwd(), `src/components/${file}`), 'utf8').match(/<template>([\s\S]*)<\/template>/)![1];
 }
+
 function script(file: string) {
 	return readFileSync(resolve(process.cwd(), `src/components/${file}`), 'utf8').match(/<script[^>]*>([\s\S]*?)<\/script>/)![1];
 }
@@ -63,6 +64,7 @@ async function confirm(ta: HTMLTextAreaElement, value: string) {
 	ta.dispatchEvent(new CompositionEvent('compositionend'));
 	await vi.advanceTimersByTimeAsync(1);
 }
+
 const key = (ta: HTMLTextAreaElement, k: string) => ta.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
 
 describe('投稿フォームで言葉から絵文字を提案する', () => {

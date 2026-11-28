@@ -78,11 +78,13 @@ async function confirm(view: View, value: string, caret = value.length) {
 	view.ta.dispatchEvent(new CompositionEvent('compositionend'));
 	await vi.advanceTimersByTimeAsync(1);
 }
+
 function key(view: View, k: string, init: KeyboardEventInit = {}) {
 	const ev = new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init });
 	view.ta.dispatchEvent(ev);
 	return ev;
 }
+
 const names = (view: View) => view.api.items.value.map(item => item.name);
 
 describe('useEmojiWordSuggest', () => {

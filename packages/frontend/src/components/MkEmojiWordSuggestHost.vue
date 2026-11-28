@@ -82,6 +82,7 @@ function updateAnchor() {
 watch(() => [suggest.items.value, suggest.focus.value, variant.value], () => { void nextTick(updateAnchor); }, { flush: 'post', immediate: true });
 
 let frame = 0;
+
 function scheduleUpdate() {
 	if (suggest.items.value.length === 0) return;
 	cancelAnimationFrame(frame);

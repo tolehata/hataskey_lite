@@ -20,6 +20,7 @@ const SAMPLE = buildEmojiWordIndex([
 function find(before: string, opts: { muted?: string[]; recent?: string[]; index?: EmojiWordIndex } = {}) {
 	return findEmojiWordMatches(before, opts.index ?? SAMPLE, { muted: opts.muted ?? [], recent: opts.recent ?? [] });
 }
+
 const names = (before: string) => find(before).map(m => m.name);
 
 function manyCats(n: number): EmojiWordIndex {
