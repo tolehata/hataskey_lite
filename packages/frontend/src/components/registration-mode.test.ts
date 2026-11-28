@@ -92,7 +92,7 @@ type BranchSetup = {
 	goInviteCode: () => void;
 	acceptRules: () => void;
 	backFromRules: () => void;
-	onApplicationComplete: () => void;
+	onApplicationComplete: (email?: string) => void;
 };
 type ApplicationSetup = {
 	applicationsEnabled: boolean;
@@ -112,6 +112,8 @@ type ApplicationSetup = {
 	shouldDisableSubmitting: boolean;
 	onSubmit: () => Promise<void>;
 	onChangeUsername: () => void;
+	relation: 'new' | 'known' | null;
+	chooseRelation: (value: 'new' | 'known') => void;
 };
 type AdminSetup = {
 	authorized: boolean;
@@ -190,8 +192,8 @@ function validApplication(state: ApplicationSetup) {
 	state.password = 'sample-password';
 	state.retypedPassword = state.password;
 	state.email = ' member@example.test ';
+	state.relation = 'new';
 	state.onAgreementChange(true);
-	state.step = 'input';
 	state.reviewInput();
 }
 
@@ -306,32 +308,24 @@ describe('登録ダイアログのモード分岐', () => {
 });
 
 describe('申請フォームのサーバー設定とモード競合', () => {
-	test('関係のチェックで理由と連絡先の必須・無効状態を切り替え、入力途中の内容を保つ', async () => {
+	test('関係の選択で理由と連絡先の段を切り替え、入力途中の内容を保つ', async () => {
 		const item = mountSetup<ApplicationSetup>(RegistrationApplication, {}, true);
-		const checkbox = item.container.querySelector<HTMLInputElement>('input[type="checkbox"][aria-controls]');
-		const [reason, contact] = item.container.querySelectorAll<HTMLTextAreaElement>('textarea');
-		if (!checkbox || !reason || !contact) throw new Error('Missing registration relationship controls');
-		expect(checkbox.checked).toBe(false);
-		expect(reason.disabled).toBe(false);
+		const reason = item.container.querySelector<HTMLTextAreaElement>('form[data-step="reason"] textarea');
+		const contact = item.container.querySelector<HTMLTextAreaElement>('form[data-step="contacts"] textarea');
+		if (!reason || !contact) throw new Error('Missing registration relationship controls');
+		expect(item.state.relation).toBeNull();
 		expect(reason.required).toBe(true);
-		expect(contact.required).toBe(false);
+		expect(contact.required).toBe(true);
 		validApplication(item.state);
 		item.state.additionalContacts = '@member@example.test';
-		item.state.step = 'input';
 		await nextTick();
-		checkbox.click();
+		item.state.chooseRelation('known');
 		await nextTick();
-		expect(reason.disabled).toBe(true);
-		expect(reason.required).toBe(false);
-		expect(contact.required).toBe(true);
-		expect(contact.disabled).toBe(false);
 		expect(item.state.hasAdminRelationship).toBe(true);
 		expect(item.state.shouldDisableSubmitting).toBe(false);
-		checkbox.click();
+		item.state.chooseRelation('new');
 		await nextTick();
-		expect(reason.disabled).toBe(false);
-		expect(reason.required).toBe(true);
-		expect(contact.required).toBe(false);
+		expect(item.state.hasAdminRelationship).toBe(false);
 		expect(reason.value).toBe(' このサーバーで交流したいです ');
 		expect(contact.value).toBe('@member@example.test');
 		item.state.reviewInput();
@@ -437,7 +431,7 @@ describe('申請フォームのサーバー設定とモード競合', () => {
 		expect(state.additionalContacts).toBe('');
 	});
 
-	test('他サーバーの規則とURLを使い、規約が空なら取扱いへの同意だけで進める', async () => {
+	test('他サーバーの規則とURLを使い、規約が空なら同意の段を飛ばして進める', async () => {
 		const item = mountSetup<ApplicationSetup>(RegistrationApplication, {}, true);
 		validApplication(item.state);
 		expect(item.state.shouldDisableSubmitting).toBe(false);
@@ -1049,6 +1043,31 @@ describe('モデレーション設定の登録モード', () => {
 });
 
 describe('登録設定のテンプレート契約', () => {
+	test('送信前の申請情報の扱いは backend の実際の扱いと同じ事実を示す', () => {
+		const flow = (load(readFileSync(resolve(process.cwd(), '../../locales/ja-JP.yml'), 'utf8')) as { _hata: { _registrationApplications: { _flow: Record<string, string> } } })._hata._registrationApplications._flow;
+		expect(flow.noticePending1).toContain('ハッシュ化');
+		expect(flow.noticeRejected1).toContain('その時点で削除');
+		expect(flow.noticeRejected3).toContain('90日');
+		expect(flow.noticeApproved2).toContain('削除');
+		// backend の実際の保管：審査中30日で自動削除（CleanProcessorService）、見送りでも理由は残る（reject-registration）、承認後も申請の記録は残る（SignupService）
+		expect(flow.noticePending4).toContain('30日');
+		expect(flow.noticeRejected3).toContain('理由');
+		expect(flow.noticeApproved4).toContain('保管');
+		// 招待コード登録の確認画面と共用の文言は申請向けに変えない
+		expect(flow.reviewTitle).toBe('入力内容を確認');
+		expect(flow.reviewDescription).toBe('内容を確認してから送信してください。パスワードは表示しません。');
+		expect(flow.passwordSet).toBe('設定済み');
+		expect(flow.applicationReviewTitle).toBe('この内容で申請します');
+		const application = readFileSync(resolve(process.cwd(), 'src/components/MkRegistrationApplication.vue'), 'utf8');
+		expect(application).toContain('flow.applicationReviewTitle');
+		expect(application).not.toContain('flow.reviewTitle');
+		expect(flow.resultMailTo).toContain('{email}');
+		for (const key of ['reasonDescription', 'contactsDescription', 'usernameDescription', 'passwordDescription']) expect(flow[key]).toMatch(/。\n/u);
+		const childish = /だよ|ね！|しよう！|！/u;
+		expect(childish.test('いっしょに始めよう！')).toBe(true);
+		for (const value of Object.values(flow)) expect(childish.test(value)).toBe(false);
+	});
+
 	test('任意連絡先の案内は審査中の保管と確定時の削除だけを簡潔に示す', () => {
 		const locale = load(readFileSync(resolve(process.cwd(), '../../locales/ja-JP.yml'), 'utf8')) as {
 			_hata: { _registrationApplications: { _application: Record<string, string>; _admin: Record<string, string> } };
@@ -1084,6 +1103,34 @@ describe('登録設定のテンプレート契約', () => {
 		for (const removed of adminRemoved) expect(admin).not.toContain(removed);
 	});
 
+	test('MkInput はEnterでフォーカスを外して送信が起きないので、ID・パスワード・メールの欄はenterで次へ進める', () => {
+		const application = readFileSync(resolve(process.cwd(), 'src/components/MkRegistrationApplication.vue'), 'utf8');
+		const inputs = application.match(/<MkInput\b[^>]*>/gu) ?? [];
+		expect(inputs).toHaveLength(4);
+		for (const tag of inputs) expect(tag).toContain('@enter="goNext"');
+		// 外枠はダイアログの本文（container-type: size）の高さいっぱいに広げ、操作列を下に付ける
+		expect(application).toMatch(/\.root\s*\{[^}]*min-height: 100cqh;/u);
+	});
+
+	test('完了画面は旗きゅうを出さず、結果の送り先と迷惑メールの案内を中央揃えで示す', () => {
+		const source = readFileSync(resolve(process.cwd(), 'src/components/MkSignupBranchDialog.vue'), 'utf8');
+		const complete = source.slice(source.indexOf('step === \'applicationComplete\''), source.indexOf('</MkModalWindow>'));
+		expect(complete).not.toContain('MkHatakyuIllustration');
+		expect(complete).toContain('flow.completeTitle');
+		expect(complete).toContain('resultMailTo({ email: appliedEmail })');
+		expect(complete).toContain('flow.mailNotArrived');
+		expect(source).toMatch(/\.notice\s*\{[^}]*text-align: center;/u);
+		expect(source).toContain('asset="waving"');
+	});
+
+	test('申請完了で受け取ったメールを完了画面に渡す', () => {
+		const item = mountSetup<BranchSetup & { appliedEmail: string }>(SignupBranch);
+		item.state.goApplication();
+		item.state.onApplicationComplete('member@example.test');
+		expect(item.state.step).toBe('applicationComplete');
+		expect(item.state.appliedEmail).toBe('member@example.test');
+	});
+
 	test('申請完了の承認メール案内の直後で改行し、画面でも改行を保つ', () => {
 		const locale = load(readFileSync(resolve(process.cwd(), '../../locales/ja-JP.yml'), 'utf8')) as {
 			_hata: { _common: { applicationCompleteDescription: string } };
@@ -1100,7 +1147,9 @@ describe('登録設定のテンプレート契約', () => {
 		const application = readFileSync(resolve(root, 'components/MkRegistrationApplication.vue'), 'utf8');
 		expect(application).toContain('<label :for="contactsId"');
 		expect(application).toContain(':aria-describedby="`${contactsId}-hint`"');
-		expect(readFileSync(resolve(root, 'components/MkRegistrationRules.vue'), 'utf8')).toContain('copy.contactsDeletion');
+		// 申請の情報の扱いは同意の段ではなく、送信前の説明（MkRegistrationApplicationNotice）だけで示す
+		expect(readFileSync(resolve(root, 'components/MkRegistrationRules.vue'), 'utf8')).not.toContain('copy.contactsDeletion');
+		expect(readFileSync(resolve(root, 'components/MkRegistrationApplicationNotice.vue'), 'utf8')).toContain('flow.noticePending3');
 		expect(application).not.toContain('copy.contactsPurpose');
 		expect(application).not.toContain('copy.contactsSeparation');
 		expect(application).not.toContain('copy.contactsBackupNotice');

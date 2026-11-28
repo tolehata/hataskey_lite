@@ -18,7 +18,7 @@ vi.mock('@/accounts.js', () => ({ login: mocks.login }));
 vi.mock('@@/js/config.js', () => ({ host: 'example.test', apiUrl: '/api' }));
 vi.mock('@/instance.js', async () => {
 	const { reactive } = await import('vue');
-	return { instance: reactive({ disableRegistration: true, registrationClosed: false, emailRequiredForSignup: false,
+	return { instance: reactive({ disableRegistration: true, registrationClosed: false, emailRequiredForSignup: false, serverRules: ['規則'], tosUrl: null, privacyPolicyUrl: null,
 		enableHcaptcha: false, enableMcaptcha: false, enableRecaptcha: false, enableTurnstile: false, enableTestcaptcha: false }), fetchInstance: vi.fn() };
 });
 vi.mock('@/i18n.js', () => {
@@ -26,6 +26,7 @@ vi.mock('@/i18n.js', () => {
 	return { i18n: { ts: { ...words, _hata: { _registrationApplications: { _application: words, _flow: words } }, _signup: words }, tsx: { _signup: { emailSent: ({ email }: { email: string }) => email } } } };
 });
 vi.mock('@/utility/hatakyu-assets.js', () => ({ useHatakyuBranding: () => false }));
+vi.mock('@/preferences.js', () => ({ prefer: { r: { animation: { value: false } } } }));
 vi.mock('@/components/MkRegistrationRules.vue', async () => {
 	const { h } = await import('vue');
 	return { default: { render: () => h('div', [h('button', { 'aria-controls': 'registration-rules' }, '規約')]) } };
@@ -44,6 +45,8 @@ type FormState = {
 	turnstileResponse: string | null; testcaptchaResponse: string | null; submitting: boolean;
 	shouldDisableSubmitting: boolean; onAgreementChange: (value: boolean) => void;
 	onChangeUsername: () => void; onChangeEmail: () => void; onRulesDone: () => void; reviewInput: () => void; onSubmit: () => Promise<void>;
+	relation: 'new' | 'known' | null; returnToReview: boolean; shownError: string | null; stepIndex: number; steps: string[];
+	goNext: () => void; goBack: () => void; editStep: (step: string) => void; chooseRelation: (value: 'new' | 'known') => void;
 };
 const cleanups: (() => void)[] = [];
 
@@ -74,6 +77,7 @@ function mount(component: Component, initialProps: Record<string, unknown> = {},
 function fill(state: FormState) {
 	state.username = 'member'; state.usernameState = 'ok'; state.email = 'member@example.test'; state.emailState = 'ok';
 	state.password = 'Password123'; state.retypedPassword = 'Password123'; state.reason = '参加したいです'; state.invitationCode = 'invite';
+	state.relation = 'new';
 }
 
 function deferred<T>() {
@@ -86,7 +90,7 @@ async function flush() { await Promise.resolve(); await nextTick(); await Promis
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	Object.assign(instance, { disableRegistration: true, registrationClosed: false, emailRequiredForSignup: false,
+	Object.assign(instance, { disableRegistration: true, registrationClosed: false, emailRequiredForSignup: false, serverRules: ['規則'], tosUrl: null, privacyPolicyUrl: null,
 		enableHcaptcha: false, enableMcaptcha: false, enableRecaptcha: false, enableTurnstile: false, enableTestcaptcha: false });
 	mocks.api.mockResolvedValue({ available: true });
 	mocks.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ token: 'test-token' }) });
@@ -111,16 +115,23 @@ describe.each([
 		const { state } = mount(form.component, { agreementsAccepted: true });
 		fill(state);
 		if (form.application) state.onAgreementChange(true);
-		state.step = 'input';
+		else state.step = 'input';
 		return state;
 	}
 
-	test.each(captchaProviders)('$enabledはトークン取得まで確認と送信を止め、取得後は正しいキーで送信する', async provider => {
+	test.each(captchaProviders)('$enabledはトークン取得まで送信を止め、取得後は正しいキーで送信する', async provider => {
 		const state = prepare(provider);
 		expect(state.shouldDisableSubmitting).toBe(true);
 		state.reviewInput();
-		expect(state.step).toBe('input');
-		await state.onSubmit();
+		if (form.application) {
+			// 申請ではCAPTCHAは確認の段にあるので、確認までは進めて送信だけを止める
+			expect(state.step).toBe('review');
+			await state.onSubmit();
+			expect(state.shownError).toBe('captcha');
+		} else {
+			expect(state.step).toBe('input');
+			await state.onSubmit();
+		}
 		expect(mocks.api).not.toHaveBeenCalled();
 		expect(mocks.fetch).not.toHaveBeenCalled();
 
@@ -161,11 +172,11 @@ describe.each([
 
 describe('申請の入力・最終確認', () => {
 	test.each([
-		{ from: 'agreements', to: 'input', heading: 'inputTitle' },
-		{ from: 'input', to: 'review', heading: 'reviewTitle' },
-		{ from: 'review', to: 'input', heading: 'inputTitle' },
-		{ from: 'input', to: 'agreements', heading: null },
-	])('$fromから$toへ切り替えた描画後にフォーカスしてスクロールを先頭に戻す', async ({ from, to, heading }) => {
+		{ from: 'agreements', to: 'relation', act: (s: FormState) => s.onRulesDone(), heading: 'relationTitle' },
+		{ from: 'email', to: 'review', act: (s: FormState) => s.reviewInput(), heading: 'applicationReviewTitle' },
+		{ from: 'review', to: 'username', act: (s: FormState) => s.editStep('username'), heading: 'usernameTitle' },
+		{ from: 'relation', to: 'agreements', act: (s: FormState) => s.goBack(), heading: null },
+	])('$fromから$toへ切り替えた描画後にフォーカスしてスクロールを先頭に戻す', async ({ from, to, act, heading }) => {
 		const { state, container, scroll } = mount(Application, {}, true);
 		fill(state);
 		state.onAgreementChange(true);
@@ -173,9 +184,7 @@ describe('申請の入力・最終確認', () => {
 		await flush();
 		container.scrollTop = 480;
 		scroll.mockClear();
-		if (from === 'agreements') state.onRulesDone();
-		else if (to === 'review') state.reviewInput();
-		else state.step = to;
+		act(state);
 		await flush();
 
 		expect(state.step).toBe(to);
@@ -201,7 +210,7 @@ describe('申請の入力・最終確認', () => {
 		scroll.mockClear();
 		state.onRulesDone();
 		await flush();
-		expect(state.step).toBe('input');
+		expect(state.step).toBe('relation');
 		expect(window.document.activeElement).toBe(outside);
 		expect(scroll).not.toHaveBeenCalled();
 		expect(container.scrollTop).toBe(480);
@@ -231,17 +240,18 @@ describe('申請の入力・最終確認', () => {
 	});
 	test('同意と明示確認を要求し、確認前にはAPI送信しない', async () => {
 		const { state } = mount(Application); fill(state);
-		state.reviewInput(); await state.onSubmit(); expect(mocks.api).not.toHaveBeenCalled();
-		state.onAgreementChange(true);
 		state.reviewInput(); expect(state.step).toBe('agreements');
-		state.step = 'input';
+		await state.onSubmit(); expect(mocks.api).not.toHaveBeenCalled();
+		state.onAgreementChange(true);
+		state.step = 'email';
 		await state.onSubmit(); expect(mocks.api).not.toHaveBeenCalled();
 		state.reviewInput(); expect(state.step).toBe('review');
 		await state.onSubmit(); expect(mocks.api).toHaveBeenCalledWith('registration/apply', expect.objectContaining({ username: 'member', reason: '参加したいです' }), null);
 		expect(state.password).toBe(''); expect(state.retypedPassword).toBe('');
 	});
 	test('同意取消で規約へ戻り入力を保ち、元パスワード変更を再確認へ同期する', () => {
-		const { state } = mount(Application); fill(state); state.onAgreementChange(true); state.step = 'input'; state.reviewInput();
+		const { state } = mount(Application); fill(state); state.onAgreementChange(true); state.reviewInput();
+		expect(state.step).toBe('review');
 		state.onAgreementChange(false); expect(state.step).toBe('agreements'); expect(state.reason).toBe('参加したいです');
 		state.onAgreementChange(true); state.password = 'Changed123'; expect(state.passwordRetypeState).toBe('not-match'); expect(state.shouldDisableSubmitting).toBe(true);
 	});
@@ -258,7 +268,6 @@ describe('申請の入力・最終確認', () => {
 		const { state } = mount(Application, { onComplete: complete });
 		fill(state);
 		state.onAgreementChange(true);
-		state.step = 'input';
 		state.reviewInput();
 		const pending = deferred<void>();
 		mocks.api.mockReturnValueOnce(pending.promise);
@@ -270,6 +279,93 @@ describe('申請の入力・最終確認', () => {
 		await sending;
 		expect(complete).toHaveBeenCalledOnce();
 		expect(state.password).toBe('');
+	});
+	test('ルール・規約・ポリシーが無いサーバーでは同意の段を飛ばし、関係の質問から6段で数える', () => {
+		(instance as unknown as { serverRules: string[] }).serverRules = [];
+		const onBack = vi.fn();
+		const { state } = mount(Application, { onBack });
+		expect(state.step).toBe('relation');
+		expect(state.agreementsAccepted).toBe(true);
+		expect(state.steps).toEqual(['relation', 'reason', 'username', 'password', 'email', 'review']);
+		state.goBack();
+		expect(onBack).toHaveBeenCalledOnce();
+		fill(state); state.reviewInput();
+		expect(state.step).toBe('review');
+	});
+	test('同意の段が無い状態でルールが設定されたら、同意の段へ戻して同意を取り直す', () => {
+		const target = instance as unknown as { serverRules: string[] };
+		target.serverRules = [];
+		const { state } = mount(Application);
+		fill(state); state.reviewInput();
+		target.serverRules = ['新しい規則'];
+		expect(state.step).toBe('agreements');
+		expect(state.agreementsAccepted).toBe(false);
+		expect(state.steps[0]).toBe('agreements');
+	});
+	test('入力が足りない段では次へ進まず理由を出し、直すと進む', () => {
+		const { state } = mount(Application); state.onAgreementChange(true); state.onRulesDone();
+		state.goNext(); expect(state.step).toBe('relation'); expect(state.shownError).toBe('relation');
+		state.chooseRelation('new'); expect(state.shownError).toBeNull();
+		state.goNext(); expect(state.step).toBe('reason');
+		state.goNext(); expect(state.step).toBe('reason'); expect(state.shownError).toBe('reason');
+		state.step = 'username'; expect(state.shownError).toBeNull();
+	});
+	test('確認から関係を知り合いへ変えたら、空の連絡先の段で止まる', () => {
+		const { state } = mount(Application); fill(state); state.onAgreementChange(true); state.reviewInput();
+		expect(state.step).toBe('review');
+		state.editStep('relation'); state.chooseRelation('known'); state.goNext();
+		expect(state.step).toBe('contacts'); expect(state.returnToReview).toBe(true);
+		state.goNext(); expect(state.step).toBe('contacts'); expect(state.shownError).toBe('contacts');
+		state.additionalContacts = '@member@example.test'; state.goNext(); expect(state.step).toBe('review');
+		expect(state.returnToReview).toBe(false);
+	});
+	test('変更中に左の「確認に戻る」でも検査し、空の連絡先の段で止める', () => {
+		const { state } = mount(Application); fill(state); state.onAgreementChange(true); state.reviewInput();
+		state.editStep('relation'); state.chooseRelation('known'); state.goBack();
+		expect(state.step).toBe('contacts'); expect(state.shownError).toBe('contacts');
+	});
+	test('確認の段で入力が欠けたまま送信したら、その段へ戻して理由を出す', async () => {
+		const { state } = mount(Application); fill(state); state.onAgreementChange(true); state.reviewInput();
+		state.email = '';
+		await state.onSubmit();
+		expect(mocks.api).not.toHaveBeenCalledWith('registration/apply', expect.anything(), null);
+		expect(state.step).toBe('email'); expect(state.shownError).toBe('email'); expect(state.returnToReview).toBe(true);
+	});
+	test('変更から戻るボタンで確認へ帰り、通常の戻るは一つ前の段', () => {
+		const { state } = mount(Application); fill(state); state.onAgreementChange(true); state.reviewInput();
+		state.editStep('email'); state.goBack(); expect(state.step).toBe('review'); expect(state.returnToReview).toBe(false);
+		state.step = 'password'; state.goBack(); expect(state.step).toBe('username');
+		state.step = 'relation'; state.goBack(); expect(state.step).toBe('agreements');
+	});
+	test.each([
+		['USERNAME_ALREADY_EXISTS', 'username', true], ['EMAIL_ALREADY_EXISTS', 'email', true], ['CAPTCHA_FAILED', 'review', false],
+	] as const)('送信エラー %s で %s へ戻り、確認へ帰れる', async (code, target, returns) => {
+		instance.enableTestcaptcha = true;
+		const { state } = mount(Application); fill(state); state.onAgreementChange(true); state.reviewInput();
+		state.testcaptchaResponse = 'token';
+		mocks.api.mockRejectedValueOnce({ code });
+		await state.onSubmit();
+		expect(state.step).toBe(target); expect(state.returnToReview).toBe(returns); expect(state.testcaptchaResponse).toBeNull();
+	});
+	test('送信成功で入力したメールを完了に渡す', async () => {
+		const complete = vi.fn();
+		const { state } = mount(Application, { onComplete: complete }); fill(state); state.onAgreementChange(true); state.reviewInput();
+		state.email = ' member@example.test ';
+		await state.onSubmit();
+		expect(complete).toHaveBeenCalledExactlyOnceWith('member@example.test');
+	});
+	test('段を行き来しても入力とパスワードを保ち、関係のカードで次の段が変わる', async () => {
+		const { state, container } = mount(Application, {}, true); fill(state); state.relation = null; state.onAgreementChange(true); state.onRulesDone(); await flush();
+		const known = container.querySelector<HTMLElement>('[role="radio"][data-relation="known"]');
+		known?.click(); await flush();
+		expect(known?.getAttribute('aria-checked')).toBe('true');
+		state.goNext(); await flush(); expect(state.step).toBe('contacts');
+		const contacts = container.querySelector<HTMLTextAreaElement>('form[data-step="contacts"] textarea');
+		expect(contacts?.required).toBe(true);
+		state.step = 'password'; state.goBack(); state.goBack(); await flush();
+		expect(state.step).toBe('contacts');
+		expect(state.password).toBe('Password123');
+		expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe(String(state.stepIndex + 1));
 	});
 });
 

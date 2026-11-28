@@ -20,13 +20,7 @@
 					<p :id="`${uid}-${section.id}-hint`" :class="$style.hint">{{ flow.documentOpenHint }}</p>
 				</template>
 				<template v-else-if="section.id === 'privacy'">
-					<div v-if="application" class="_gaps_s">
-						<section><strong>{{ copy.contactsHandling }}</strong><p>{{ copy.contactsDeletion }}</p></section>
-						<section><strong>{{ copy.ifApproved }}</strong><p>{{ copy.approvedEmailUse }}</p></section>
-						<section><strong>{{ copy.ifRejected }}</strong><ul><li>{{ copy.rejectedCredentialsDeletedBefore }}<strong>ID</strong>{{ copy.rejectedCredentialsDeletedMiddle }}<strong>{{ i18n.ts.password }}</strong>{{ copy.rejectedCredentialsDeletedAfter }}</li><li>{{ copy.emailLabel }}{{ copy.rejectedEmailRetention }}</li><li>{{ copy.noRejectionEmail }}</li></ul></section>
-						<MkInfo><span :class="$style.emailReuseWarning">{{ copy.emailReuseWarning }}</span></MkInfo>
-					</div>
-					<template v-else><p>{{ flow.signupPrivacyUse }}</p><p>{{ flow.signupPrivacyContact }}</p></template>
+					<p>{{ flow.signupPrivacyUse }}</p><p>{{ flow.signupPrivacyContact }}</p>
 				</template>
 				<label :class="$style.agreement"><input type="checkbox" :checked="consents[index]" :disabled="!canAgree(index)" :aria-describedby="section.document ? `${uid}-${section.id}-hint` : undefined" :data-testid="`signup-rules-${section.id === 'notes' ? 'notes' : section.id}-agree`" @change="changeConsent(index, $event)"><span>{{ i18n.ts.agree }}</span></label>
 			</div>
@@ -64,7 +58,8 @@ const sections = computed<Section[]>(() => {
 	const policy = registrationDocument(instance.privacyPolicyUrl, window.location.origin);
 	if (terms.configured) result.push({ id: 'terms', label: i18n.ts.termsOfService, document: terms });
 	if (policy.configured) result.push({ id: 'policy', label: i18n.ts.privacyPolicy, document: policy });
-	result.push({ id: 'privacy', label: copy.privacyHandling });
+	// 旗鯖fork: 参加申請では情報の扱いを送信前の確認画面（MkRegistrationApplicationNotice）で示すので、ここには出さない
+	if (!props.application) result.push({ id: 'privacy', label: copy.privacyHandling });
 	if (!props.application) result.push({ id: 'notes', label: i18n.ts.basicNotesBeforeCreateAccount, document: registrationDocument('https://misskey-hub.net/docs/for-users/onboarding/warning/', window.location.origin) });
 	return result;
 });
@@ -105,7 +100,8 @@ function continueToForm() { if (allAgreed.value) emit('done'); }
 
 <style lang="scss" module>
 .root { padding: 24px; }
-.panel { border: 1px solid var(--MI_THEME-divider); border-radius: 16px; background: var(--MI_THEME-panel); margin: 12px 0; overflow: clip; }
+/* 旗鯖fork: 参加申請ウィザードの HataskeyUI に合わせた角丸・半透明の面 */
+.panel { border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 12%, transparent); border-radius: 16px; background: color-mix(in srgb, var(--MI_THEME-panel) 55%, transparent); margin: 8px 0; overflow: clip; }
 .current { border-color: var(--MI_THEME-accent); }
 .heading { display: flex; align-items: center; gap: 10px; padding: 16px; width: 100%; text-align: left; color: var(--MI_THEME-fg); }
 .heading strong { flex: 1; }
@@ -116,7 +112,6 @@ function continueToForm() { if (allAgreed.value) emit('done'); }
 .body, .next > div { min-height: 0; overflow: hidden; }
 .body { padding: 0 16px; line-height: 1.8; overflow-wrap: anywhere; }
 .rules { padding-left: 24px; }
-.emailReuseWarning { white-space: pre-line; overflow-wrap: normal; }
 .agreement { display: flex; gap: 10px; align-items: center; padding: 16px 0; border-top: 1px solid var(--MI_THEME-divider); }
 .agreement input { accent-color: var(--MI_THEME-accent); width: 18px; height: 18px; }
 .hint { font-size: .9em; opacity: .75; }

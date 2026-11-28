@@ -73,6 +73,10 @@ describe('registration rules consent flow', () => {
 		await item.change('notes', true);
 		expect(item.agreed.at(-1)).toBe(true);
 	});
+	it('omits the privacy item for applications, whose final review explains data handling instead', () => {
+		expect(create({ application: true }).checkbox('privacy')).toBeNull();
+		expect(create({ application: false }).checkbox('privacy')).not.toBeNull();
+	});
 	it('requires link activation, keeps next explicit, and ignores parent agreement', async () => {
 		const item = create({ agreed: true });
 		expect(item.next().disabled).toBe(true);
@@ -81,7 +85,6 @@ describe('registration rules consent flow', () => {
 		await item.open();
 		expect(item.checkbox('terms').disabled).toBe(false);
 		await item.change('terms', true);
-		await item.change('privacy', true);
 		expect(item.agreed.at(-1)).toBe(true);
 		expect(item.done).not.toHaveBeenCalled();
 		item.next().click();
@@ -92,7 +95,6 @@ describe('registration rules consent flow', () => {
 		await item.change('rules', true);
 		await item.open(true);
 		await item.change('terms', true);
-		await item.change('privacy', true);
 		await item.change('rules', false);
 		expect(item.checkbox('terms').checked).toBe(false);
 		meta.tosUrl = 'javascript:alert(1)';

@@ -26,6 +26,14 @@ export function registrationDocument(value: string | null | undefined, origin: s
 	}
 }
 
+// 旗鯖fork: 参加申請の同意の段に出す項目（ルール・利用規約・プライバシーポリシー）が1つでもあるか。
+// 申請では情報の扱いを送信前の確認画面で示すので、どれも無ければ同意の段そのものを飛ばす。
+export function applicationNeedsAgreements(meta: { serverRules?: string[] | null; tosUrl?: string | null; privacyPolicyUrl?: string | null }, origin: string): boolean {
+	return (meta.serverRules?.length ?? 0) > 0
+		|| registrationDocument(meta.tosUrl, origin).configured
+		|| registrationDocument(meta.privacyPolicyUrl, origin).configured;
+}
+
 export function updateRegistrationConsent(current: boolean[], index: number, value: boolean, permitted: boolean): boolean[] {
 	if (index < 0 || index >= current.length || (value && (!permitted || current.slice(0, index).some(item => !item)))) return current;
 	return current.map((item, position) => position === index ? value : position > index && !value ? false : item);

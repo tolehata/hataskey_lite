@@ -16709,6 +16709,255 @@ export interface Locale extends ILocale {
                  * 同意事項に戻る
                  */
                 "backToAgreements": string;
+                /**
+                 * サーバー管理者とのご関係を教えてください
+                 */
+                "relationTitle": string;
+                /**
+                 * 答えによって、次にお聞きすることが変わります。
+                 */
+                "relationDescription": string;
+                /**
+                 * はじめまして
+                 */
+                "relationNew": string;
+                /**
+                 * 登録したい理由をお聞きします
+                 */
+                "relationNewDescription": string;
+                /**
+                 * フォロワー・知り合いです
+                 */
+                "relationKnown": string;
+                /**
+                 * 管理者があなたを確認できる連絡先をお聞きします
+                 */
+                "relationKnownDescription": string;
+                /**
+                 * このサーバーに登録したい理由を教えてください
+                 */
+                "reasonTitle": string;
+                /**
+                 * 審査の参考にします。
+                 * うまくまとまっていなくても大丈夫です。
+                 */
+                "reasonDescription": string;
+                /**
+                 * すでにお使いのSNS
+                 */
+                "snsLabel": string;
+                /**
+                 * 審査の参考にします。審査が終わると削除します。
+                 */
+                "snsHint": string;
+                /**
+                 * 管理者があなたを確認できる連絡先を教えてください
+                 */
+                "contactsTitle": string;
+                /**
+                 * お知り合いかどうかを管理者が確かめるために使います。
+                 * 理由の入力は要りません。
+                 */
+                "contactsDescription": string;
+                /**
+                 * SNSのアカウント名やプロフィールURL
+                 */
+                "contactsFieldLabel": string;
+                /**
+                 * 審査の間だけ保管し、承認・見送りが決まった時点で削除します。
+                 */
+                "contactsKeptHint": string;
+                /**
+                 * ユーザーIDを決めてください
+                 */
+                "usernameTitle": string;
+                /**
+                 * プロフィールのURLやメンションに使われる名前です。
+                 * 表示名は登録後に自由に変えられます。
+                 */
+                "usernameDescription": string;
+                /**
+                 * パスワードを設定してください
+                 */
+                "passwordTitle": string;
+                /**
+                 * 8〜64文字。
+                 * 英字・数字・記号を混ぜると強くなります。
+                 */
+                "passwordDescription": string;
+                /**
+                 * もう一度入力
+                 */
+                "passwordRetypeLabel": string;
+                /**
+                 * 結果をお知らせするメールアドレス
+                 */
+                "emailTitle": string;
+                /**
+                 * 承認・見送りの結果をこのアドレスにお送りします。
+                 */
+                "emailDescription": string;
+                /**
+                 * 承認されたあとは、ログインに関する連絡やセキュリティ通知にも使います。
+                 */
+                "emailUsageHint": string;
+                /**
+                 * 変更
+                 */
+                "edit": string;
+                /**
+                 * この内容で申請します
+                 */
+                "applicationReviewTitle": string;
+                /**
+                 * 直したい項目は「変更」から戻れます。
+                 */
+                "applicationReviewDescription": string;
+                /**
+                 * 設定済み（表示しません）
+                 */
+                "passwordSetHidden": string;
+                /**
+                 * 確認に戻る
+                 */
+                "backToReview": string;
+                /**
+                 * 関係
+                 */
+                "reviewRelation": string;
+                /**
+                 * 理由
+                 */
+                "reviewReason": string;
+                /**
+                 * SNS
+                 */
+                "reviewSns": string;
+                /**
+                 * 連絡先
+                 */
+                "reviewContacts": string;
+                /**
+                 * どちらかを選んでください
+                 */
+                "errRelation": string;
+                /**
+                 * 登録したい理由を入力してください
+                 */
+                "errReason": string;
+                /**
+                 * 管理者があなたを確認できる連絡先を入力してください
+                 */
+                "errContacts": string;
+                /**
+                 * 連絡先は1024文字以内で入力してください
+                 */
+                "errContactsTooLong": string;
+                /**
+                 * 使えるか確認しています。少し待ってください
+                 */
+                "errUsernameChecking": string;
+                /**
+                 * 確認用のパスワードが一致していません
+                 */
+                "errPasswordMismatch": string;
+                /**
+                 * メールアドレスの形式を確認してください
+                 */
+                "errEmail": string;
+                /**
+                 * ロボットでないことの確認を完了してください
+                 */
+                "errCaptcha": string;
+                /**
+                 * 送信の前に：申請情報の扱い
+                 */
+                "noticeTitle": string;
+                /**
+                 * 審査の結果がどちらになっても、あなたの情報は次のように扱います。
+                 */
+                "noticeLead": string;
+                /**
+                 * 審査中
+                 */
+                "noticePendingTitle": string;
+                /**
+                 * パスワードは暗号化（ハッシュ化）して保存します。運営を含め、誰も元の文字列を見ることはできません。
+                 */
+                "noticePending1": string;
+                /**
+                 * 申請内容を見られるのは、このサーバーの審査担当者だけです。
+                 */
+                "noticePending2": string;
+                /**
+                 * SNSなどの連絡先は、審査の間だけ保管します。
+                 */
+                "noticePending3": string;
+                /**
+                 * 申請日から30日たっても審査が終わらなかった申請は、自動的に削除します。
+                 */
+                "noticePending4": string;
+                /**
+                 * 承認されたとき
+                 */
+                "noticeApprovedTitle": string;
+                /**
+                 * 入力したユーザーIDとパスワードでアカウントが作られ、承認のメールが届きます。そのままログインできます。
+                 */
+                "noticeApproved1": string;
+                /**
+                 * SNSなどの連絡先は申請データから削除します。
+                 */
+                "noticeApproved2": string;
+                /**
+                 * メールアドレスは、ログインに関する連絡やセキュリティ通知に使います。
+                 */
+                "noticeApproved3": string;
+                /**
+                 * 登録したい理由などの申請の記録は、承認後もサーバーの記録として保管します。
+                 */
+                "noticeApproved4": string;
+                /**
+                 * 見送りのとき
+                 */
+                "noticeRejectedTitle": string;
+                /**
+                 * ユーザーID・パスワード・連絡先は、その時点で削除します。
+                 */
+                "noticeRejected1": string;
+                /**
+                 * 結果はメールでお知らせします。個別の理由はお伝えしていません。
+                 */
+                "noticeRejected2": string;
+                /**
+                 * メールアドレスと登録したい理由は、申請日から90日たったあとの定期削除まで保管します。メールアドレスは連続申請を防ぐために使います。
+                 */
+                "noticeRejected3": string;
+                /**
+                 * そのあと
+                 */
+                "noticeAfterTitle": string;
+                /**
+                 * メールアドレスが保管されている間は、同じアドレスで再申請できません。
+                 */
+                "noticeAfter1": string;
+                /**
+                 * 審査にかかる時間は、サーバーの運営状況によって異なります。
+                 */
+                "noticeAfter2": string;
+                /**
+                 * 申請を受け付けました
+                 */
+                "completeTitle": string;
+                /**
+                 * 審査の結果は {email} にお送りします。
+                 */
+                "resultMailTo": ParameterizedString<"email">;
+                /**
+                 * メールが届かないと思ったときは、
+                 * 迷惑メールフォルダや受信設定をご確認ください。
+                 */
+                "mailNotArrived": string;
             };
             "_notification": {
                 /**

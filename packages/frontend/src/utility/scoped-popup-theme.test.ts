@@ -18,7 +18,14 @@ vi.mock('@/preferences.js', async () => ({ prefer: {
 	s: { animation: false, useBlurEffectForModal: false, dataSaver: {}, showingAnimatedImages: 'always' },
 	r: { animation: (await import('vue')).ref(false) }, commit: vi.fn(),
 } }));
-vi.mock('@/i18n.js', async () => ({ i18n: (await import('@/utility/hatask-test-i18n.js')).createTestHataskI18n() }));
+// 実際の locale を読む（Hataskey の hatask-test-i18n と同じ処理。Lite には Hatask が無いのでテスト内に置く）。
+vi.mock('@/i18n.js', async () => {
+	const { load } = await import('js-yaml');
+	const { I18n } = await import('@@/js/i18n.js');
+	const readFileSync = process.getBuiltinModule('fs')!.readFileSync;
+	const resolve = process.getBuiltinModule('path')!.resolve;
+	return { i18n: new I18n(load(readFileSync(resolve(process.cwd(), '../../locales/ja-JP.yml'), 'utf8')) as never) };
+});
 vi.mock('@/components/MkPostFormDialog.vue', () => ({ default: {} }));
 vi.mock('@/components/MkWaitingDialog.vue', () => ({ default: {} }));
 vi.mock('@/components/MkPageWindow.vue', () => ({ default: {} }));
@@ -28,7 +35,6 @@ vi.mock('@/components/MkDialog.vue', () => ({ default: defineComponent({
 }) }));
 vi.mock('@/components/MkPopupMenu.vue', () => ({ default: {} }));
 vi.mock('@/components/MkContextMenu.vue', () => ({ default: {} }));
-vi.mock('@/components/hataskey3/hk3-composer-menu.js', () => ({ captureHk3ComposerMenu: vi.fn() }));
 vi.mock('@/utility/copy-to-clipboard.js', () => ({ copyToClipboard: vi.fn() }));
 vi.mock('@/utility/please-login.js', () => ({ pleaseLogin: vi.fn() }));
 vi.mock('@/utility/show-moved-dialog.js', () => ({ showMovedDialog: vi.fn() }));
@@ -64,6 +70,8 @@ vi.mock('@/components/MkRegistrationRules.vue', () => ({ default: defineComponen
 }) }));
 vi.mock('@/instance.js', async () => ({ instance: (await import('vue')).reactive({
 	registrationClosed: false, disableRegistration: true, enableEmail: true, emailRequiredForSignup: false,
+	// 申請はルール等が無いと同意の段を飛ばすので、同意の段を通る流れを見るためにルールを1つ置く
+	serverRules: ['規則'], tosUrl: null, privacyPolicyUrl: null,
 }), fetchInstance: vi.fn() }));
 
 const helpDirective = tooltipDirective as {
@@ -187,7 +195,14 @@ describe('scoped authentication popup themes', () => {
 		expect(rules).toBeTruthy();
 		rules.click();
 		await settle();
-		const field = [...view.container.querySelectorAll<HTMLInputElement>('input')].find(element => {
+		if (branch === 'application') {
+			// 申請は同意の次が関係の2択なので、選んで理由の段へ進めてから入力欄を使う
+			view.container.querySelector<HTMLElement>('[data-relation="new"]')!.click();
+			await settle();
+			view.container.querySelector<HTMLFormElement>('form[data-step="relation"]')!.dispatchEvent(new Event('submit', { cancelable: true }));
+			await settle();
+		}
+		const field = [...view.container.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].find(element => {
 			let parent: HTMLElement | null = element;
 			while (parent) { if (parent.style.display === 'none') return false; parent = parent.parentElement; }
 			return true;

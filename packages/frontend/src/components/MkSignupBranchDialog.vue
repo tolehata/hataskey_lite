@@ -47,15 +47,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 			<!-- ステップ3: 申請完了メッセージ -->
 			<div v-if="!instance.registrationClosed && step === 'applicationComplete'" key="complete" :class="$style.container">
+				<!-- 旗鯖fork: 申請完了（旗きゅうは出さず、結果の送り先と届かないときの案内を示す） -->
 				<div :class="$style.completeMessage">
-					<MkHatakyuIllustration v-if="useHatakyuBranding()" asset="treasureFound" :size="72" style="margin: 0 auto;"/><i v-else class="ti ti-circle-check" :class="$style.completeIcon"></i>
-					<h3>{{ copy.applicationComplete }}</h3>
+					<span :class="$style.completeIcon" aria-hidden="true"><i class="ti ti-mail-check"></i></span>
+					<h3>{{ flow.completeTitle }}</h3>
+					<p v-if="appliedEmail" :class="$style.resultMailTo">{{ i18n.tsx._hata._registrationApplications._flow.resultMailTo({ email: appliedEmail }) }}</p>
 					<p :class="$style.completionDescription">{{ copy.applicationCompleteDescription }}</p>
 					<div :class="$style.notice">
 						<ul>
 							<li>{{ copy.reviewTime }}</li>
 							<li>{{ copy.noRejectionEmail }}</li>
 							<li>{{ copy.criteriaNotPublic }}</li>
+							<li :class="$style.mailHelp"><i class="ti ti-mail-question" aria-hidden="true"></i> {{ flow.mailNotArrived }}</li>
 						</ul>
 					</div>
 					<div :class="$style.completeButton">
@@ -182,8 +185,13 @@ function onSignupEmailPending() {
 	dialog.value?.close();
 }
 
-function onApplicationComplete() {
-	if (applicationMode.value && step.value === 'application') step.value = 'applicationComplete';
+const appliedEmail = ref('');
+
+function onApplicationComplete(email?: string) {
+	if (applicationMode.value && step.value === 'application') {
+		appliedEmail.value = email ?? '';
+		step.value = 'applicationComplete';
+	}
 }
 </script>
 
@@ -251,23 +259,47 @@ function onApplicationComplete() {
 }
 
 .completeIcon {
-	font-size: 48px;
-	color: var(--MI_THEME-success);
+	display: inline-grid;
+	place-items: center;
+	width: 76px;
+	height: 76px;
+	border-radius: 24px;
+	font-size: 38px;
+	background: color-mix(in srgb, var(--MI_THEME-accent) 13%, transparent);
+	color: var(--MI_THEME-accent);
+}
+
+.resultMailTo {
+	margin: 0;
+	overflow-wrap: anywhere;
 }
 
 .notice {
-	background: var(--MI_THEME-bg);
-	border-radius: 8px;
-	padding: 16px;
+	text-align: center;
+	background: color-mix(in srgb, var(--MI_THEME-bg) 55%, transparent);
+	border: 1px solid color-mix(in srgb, var(--MI_THEME-fg) 10%, transparent);
+	border-radius: 16px;
+	padding: 12px 16px;
 	margin: 16px 0;
-	text-align: left;
 	font-size: 0.9em;
 
 	ul {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
 		margin: 0;
-		padding-left: 20px;
+		padding: 0;
+		list-style: none;
 		line-height: 1.8;
 	}
+}
+
+.mailHelp {
+	margin-top: 6px;
+	padding-top: 10px;
+	border-top: 1px dashed color-mix(in srgb, var(--MI_THEME-fg) 14%, transparent);
+	white-space: pre-line;
+	opacity: 0.8;
 }
 
 .transition_x_enterActive,
