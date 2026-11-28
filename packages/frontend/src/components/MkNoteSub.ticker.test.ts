@@ -44,6 +44,26 @@ function boundClass(element: ElementNode, name: string) {
 		&& prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION && prop.exp.content === `$style.${name}`);
 }
 
+it('binds subnote CW to the note dictionary and draft reply and quote names to their respective authors', () => {
+	function bindings(element: ElementNode) {
+		return Object.fromEntries(element.props.flatMap(prop =>
+			prop.type === NodeTypes.DIRECTIVE && prop.name === 'bind' && prop.arg?.type === NodeTypes.SIMPLE_EXPRESSION && prop.exp?.type === NodeTypes.SIMPLE_EXPRESSION
+				? [[prop.arg.content, prop.exp.content]] : []));
+	}
+
+	const drafts = component('MkNoteDraftsDialog');
+	const renderers = [sub, drafts].flatMap(sfc => {
+		const ast = sfc.descriptor.template?.ast;
+		if (!ast) throw new Error('Missing note template');
+		return elements(ast).filter(node => node.tag === 'Mfm').map(bindings);
+	});
+	expect(renderers).toEqual(expect.arrayContaining([
+		expect.objectContaining({ text: 'note.cw', author: 'note.user', emojiUrls: 'note.emojis' }),
+		expect.objectContaining({ text: 'draft.reply.user.name', author: 'draft.reply.user', emojiUrls: 'draft.reply.user.emojis' }),
+		expect.objectContaining({ text: 'draft.renote.user.name', author: 'draft.renote.user', emojiUrls: 'draft.renote.user.emojis' }),
+	]));
+});
+
 describe('recursive note ticker', () => {
 	it('reserves a footer inside each note body, before recursively rendered replies', () => {
 		const nodes = elements(sub.descriptor.template!.ast!);

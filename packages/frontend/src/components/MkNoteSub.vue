@@ -24,11 +24,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</MkInfo>
 				<MkEvent v-if="note.event" :note="note"/>
 				<p v-if="note.cw != null" :class="$style.cw">
-					<Mfm v-if="note.cw != ''" style="margin-right: 8px;" :text="note.cw" :author="note.user" :nyaize="'respect'"/>
+					<Mfm v-if="note.cw != ''" style="margin-right: 8px;" :text="note.cw" :author="note.user" :emojiUrls="note.emojis" :nyaize="'respect'"/>
 					<MkCwButton v-model="showContent" style="width: 100%" :text="note.text" :files="note.files" :poll="note.poll" @click.stop/>
 				</p>
 				<div v-show="note.cw == null || showContent">
-					<MkSubNoteContent :class="[$style.text, { [$style.showSubNoteFooterButton]: prefer.s.showSubNoteFooterButton }]" :note="note" :showSubNoteFooterButton="prefer.s.showSubNoteFooterButton"/>
+					<MkSubNoteContent :key="note.id" :class="[$style.text, { [$style.showSubNoteFooterButton]: prefer.s.showSubNoteFooterButton }]" :note="note" :showSubNoteFooterButton="prefer.s.showSubNoteFooterButton"/>
 				</div>
 			</div>
 			<div v-if="showTicker" :class="$style.tickerFooter"><MkInstanceTicker :host="note.user.host" :instance="note.user.instance" @click.stop="showOnRemote"/></div>
@@ -53,7 +53,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkInstanceTicker from '@/components/MkInstanceTicker.vue';
@@ -82,13 +82,18 @@ const props = withDefaults(defineProps<{
 	depth: 1,
 });
 
-const muted = ref(props.note && $i ? checkWordMute(props.note, $i, $i.mutedWords) : false);
+const note = computed(() => props.note && reactive(props.note));
+const muted = ref<ReturnType<typeof checkWordMute>>(false);
+watch([() => note.value?.text, () => note.value?.cw, () => note.value?.id], () => {
+	muted.value = note.value && $i ? checkWordMute(note.value, $i, $i.mutedWords) : false;
+}, { immediate: true });
 
 const expandOnNoteClick = prefer.s.expandOnNoteClick;
 const router = useRouter();
 const showTicker = prefer.s.instanceTicker === 'always' || (prefer.s.instanceTicker === 'remote' && !!props.note?.user.instance);
 
-const showContent = ref(false);
+const showContent = ref(prefer.s.alwaysShowCw);
+watch(() => note.value?.cw, () => { showContent.value = prefer.s.alwaysShowCw; });
 const replies = ref<Misskey.entities.Note[]>([]);
 
 if (props.detail && props.note) {
@@ -100,8 +105,6 @@ if (props.detail && props.note) {
 		hideLine.value = true;
 	});
 }
-
-if (prefer.s.alwaysShowCw) showContent.value = true;
 
 function noteClick(ev: MouseEvent) {
 	if (!expandOnNoteClick || window.getSelection()?.toString() !== '' || prefer.s.expandOnNoteClickBehavior === 'doubleClick') ev.stopPropagation();

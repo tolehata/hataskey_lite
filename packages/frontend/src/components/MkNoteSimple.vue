@@ -23,7 +23,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkCwButton v-model="showContent" :text="note.text" :renote="note.renote" :files="note.files" :poll="note.poll" @click.stop/>
 				</p>
 				<div v-show="note.cw == null || showContent">
-					<MkSubNoteContent :class="$style.text" :note="note" :showSubNoteFooterButton="false"/>
+					<MkSubNoteContent :key="note.id" :class="$style.text" :note="note" :showSubNoteFooterButton="false"/>
 				</div>
 			</div>
 		</div>
@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<MkCwButton v-model="showContent" :text="note.text" :renote="note.renote" :files="note.files" :poll="note.poll" @click.stop/>
 		</p>
 		<div v-show="note.cw == null || showContent">
-			<MkSubNoteContent :class="$style.text" :note="note" :showSubNoteFooterButton="false"/>
+			<MkSubNoteContent :key="note.id" :class="$style.text" :note="note" :showSubNoteFooterButton="false"/>
 		</div>
 	</div>
 </div>
@@ -52,7 +52,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import MkNoteHeader from '@/components/MkNoteHeader.vue';
 import MkSubNoteContent from '@/components/MkSubNoteContent.vue';
@@ -75,13 +75,13 @@ const props = withDefaults(defineProps<{
 
 const { showEl } = scrollToVisibility();
 
-const showContent = ref(false);
+const note = computed(() => props.note && reactive(props.note));
+const showContent = ref(prefer.s.alwaysShowCw);
+watch(() => note.value?.cw, () => { showContent.value = prefer.s.alwaysShowCw; });
 const expandOnNoteClick = prefer.s.expandOnNoteClick;
 const router = useRouter();
 
 const isDeleted = ref(false);
-
-if (prefer.s.alwaysShowCw) showContent.value = true;
 
 function noteClick(ev: MouseEvent) {
 	if (!expandOnNoteClick || window.getSelection()?.toString() !== '' || prefer.s.expandOnNoteClickBehavior === 'doubleClick') ev.stopPropagation();

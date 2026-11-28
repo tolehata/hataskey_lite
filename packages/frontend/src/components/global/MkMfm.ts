@@ -429,13 +429,13 @@ export default function (props: MfmProps, { emit }: { emit: SetupContext<MfmEven
 						fallbackToImage: false,
 					})];
 				} else {
-					// eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-					if (props.emojiUrls && (props.emojiUrls[token.props.name] == null)) {
+					const emojiUrl = props.emojiUrls?.[token.props.name];
+					if (props.emojiUrls && (typeof emojiUrl !== 'string' || !emojiUrl)) {
 						return [h('span', `:${token.props.name}:`)];
 					} else {
 						return [h(MkCustomEmoji, {
 							name: token.props.name,
-							url: props.emojiUrls && props.emojiUrls[token.props.name],
+							url: emojiUrl,
 							normal: props.plain,
 							host: props.author.host,
 							useOriginalSize: scale >= 2.5,

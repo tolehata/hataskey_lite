@@ -16,7 +16,7 @@ vi.mock('@/i.js', () => ({ $i: mocks.account }));
 vi.mock('@/i18n.js', () => ({ i18n: { ts: { _autoRenote: { set: 'Automatic renotes', manage: 'Manage automatic renotes' },
 	delete: 'Delete', deleteAndEdit: 'Delete and edit', noteDeleteConfirm: 'Delete?',
 	deleteAndEditConfirm: 'Delete and edit?', error: 'Error',
-	_hata: { _navbarNotice: { noteDeleted: 'Deleted' }, _favoriteFolders: {} },
+	_hata: { _navbarNotice: { noteDeleted: 'Deleted' }, _favoriteFolders: {}, _copyVisibility: { title: '公開範囲のコピー' } },
 } } }));
 vi.mock('@/os.js', () => ({ confirm: mocks.confirm, alert: mocks.alert, post: mocks.post, toast: mocks.toast }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: mocks.api }));
