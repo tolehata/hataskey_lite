@@ -3,15 +3,11 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
-import * as Misskey from 'cherrypick-js';
+import type { entities } from 'cherrypick-js';
 import { i18n } from '@/i18n.js';
 
-/**
- * 投稿を表す文字列を取得します。
- * @param {*} note (packされた)投稿
- * @param opts
- */
-export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.NoteDraft | null, opts?: {
+type SummaryNote = entities.Note | entities.NoteDraft;
+type SummaryOptions = {
 	/**
 	 * ファイルの数を表示するかどうか
 	 */
@@ -28,62 +24,54 @@ export const getNoteSummary = (note?: Misskey.entities.Note | Misskey.entities.N
 	 * Renoteの有無を表示するかどうか
 	 */
 	showRenote?: boolean;
-}): string => {
-	const _opts = Object.assign({
-		showFiles: true,
-		showPoll: true,
-		showReply: true,
-		showRenote: true,
-	}, opts);
+	/** Keep referenced text and images behind a CW in notification and status bar previews. */
+	hideReferencesUnderCw?: boolean;
+};
 
-	if (note == null) {
-		return '';
-	}
+type SummaryPart = { note: SummaryNote; text: string };
 
-	if ('deletedAt' in note && note.deletedAt) {
-		return `(${i18n.ts.deletedNote})`;
-	}
+export function getNoteSummaryParts(note?: SummaryNote | null, opts?: SummaryOptions): SummaryPart[] {
+	if (note == null) return [];
+	if ('deletedAt' in note && note.deletedAt) return [{ note, text: `(${i18n.ts.deletedNote})` }];
+	if ('isHidden' in note && note.isHidden) return [{ note, text: `(${i18n.ts.invisibleNote})` }];
 
-	if ('isHidden' in note && note.isHidden) {
-		return `(${i18n.ts.invisibleNote})`;
-	}
-
-	let summary = '';
+	const { showFiles, showPoll, showReply, showRenote } = { showFiles: true, showPoll: true, showReply: true, showRenote: true, ...opts };
 
 	// 本文
-	if (note.cw != null) {
-		summary += note.cw;
-	} else {
-		summary += note.text ? note.text : '';
-	}
+	let summary = note.cw ?? note.text ?? '';
 
 	// ファイルが添付されているとき
-	if (_opts.showFiles && (note.files || []).length !== 0) {
-		summary += ` (${i18n.tsx.withNFiles({ n: note.files!.length })})`;
+	if (showFiles && note.files?.length) {
+		summary += ` (${i18n.tsx.withNFiles({ n: note.files.length })})`;
 	}
 
 	// 投票が添付されているとき
-	if (_opts.showPoll && note.poll) {
+	if (showPoll && note.poll) {
 		summary += ` (${i18n.ts.poll})`;
 	}
 
-	// 返信のとき
-	if (_opts.showReply && note.replyId) {
-		if (note.reply) {
-			summary += `\n\nRE: ${getNoteSummary(note.reply)}`;
-		} else {
-			summary += '\n\nRE: ...';
-		}
+	const parts = [{ note, text: summary }];
+
+	function appendReference(prefix: string, target: entities.Note | null | undefined) {
+		parts[parts.length - 1].text += prefix;
+		if (target) parts.push(...getNoteSummaryParts(target, { hideReferencesUnderCw: opts?.hideReferencesUnderCw }));
+		else parts[parts.length - 1].text += '...';
 	}
 
-	// Renoteのとき
-	if (_opts.showRenote && note.renoteId) {
-		if (note.renote) {
-			summary += `\n\nRN: ${getNoteSummary(note.renote)}`;
-		} else {
-			summary += '\n\nRN: ...';
-		}
+	// These previews have no CW expander. Keep referenced text and its images
+	// behind the warning, including when the warning itself is empty.
+	if (!opts?.hideReferencesUnderCw || note.cw == null) {
+		if (showReply && note.replyId) appendReference('\n\nRE: ', note.reply);
+		if (showRenote && note.renoteId) appendReference('\n\nRN: ', note.renote);
 	}
 
-	return summary.trim();
-};
+	parts[0].text = parts[0].text.trimStart();
+	const lastPart = parts[parts.length - 1];
+	lastPart.text = lastPart.text.trimEnd();
+	return parts.filter(part => part.text !== '');
+}
+
+/** 投稿を表す文字列を取得します。 */
+export function getNoteSummary(note?: SummaryNote | null, opts?: SummaryOptions): string {
+	return getNoteSummaryParts(note, opts).map(part => part.text).join('');
+}

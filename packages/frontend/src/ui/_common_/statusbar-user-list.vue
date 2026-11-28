@@ -17,7 +17,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-for="note in notes" :key="note.id" :class="$style.item">
 					<img v-if="note.user.avatarUrl" :class="$style.avatar" :src="note.user.avatarUrl" decoding="async"/>
 					<MkA :class="$style.text" :to="notePage(note)">
-						<Mfm :text="getNoteSummary(note)" :plain="true" :nowrap="true"/>
+						<MkNoteSummary :note="note" hideReferencesUnderCw/>
 					</MkA>
 					<span :class="$style.divider"></span>
 				</span>
@@ -35,8 +35,8 @@ import { ref, watch } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import { useInterval } from '@@/js/use-interval.js';
 import MkMarqueeText from '@/components/MkMarqueeText.vue';
+import MkNoteSummary from '@/components/MkNoteSummary.vue';
 import { misskeyApi } from '@/utility/misskey-api.js';
-import { getNoteSummary } from '@/utility/get-note-summary.js';
 import { notePage } from '@@/js/note.js';
 
 const props = defineProps<{

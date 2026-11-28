@@ -5,28 +5,37 @@ import { createApp, h, nextTick } from 'vue';
 import type { App, Component } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import MkNotification from './MkNotification.vue';
+import StatusbarUserList from '@/ui/_common_/statusbar-user-list.vue';
 import MkAvatar from './global/MkAvatar.vue';
 import MkUserName from './global/MkUserName.vue';
 import Mfm from './global/MkMfm.js';
 import { prefer } from '@/preferences.js';
 
+const feed = vi.hoisted(() => ({ notifications: [] as unknown[], notes: [] as unknown[] }));
 vi.mock('@/preferences.js', () => ({ prefer: { s: {
 	animation: false, showAvatarDecorations: true, useBlurEffect: true, dataSaver: { avatar: false },
-	showingAnimatedImages: 'always', 'external.host': 'connected.test',
+	showingAnimatedImages: 'always', 'external.host': 'connected.test', 'external.token': 'test-fixture',
 }, r: {} } }));
-vi.mock('@/router.js', () => ({ mainRouter: { push: vi.fn() } }));
+vi.mock('@/router.js', () => ({ mainRouter: { push: vi.fn() }, useRouter: () => ({}) }));
+vi.mock('@/page.js', () => ({ definePage: vi.fn() }));
+vi.mock('@/widgets/widget.js', () => ({ useWidgetPropsManager: () => ({ widgetProps: {}, configure: vi.fn() }) }));
+vi.mock('@/components/MkContainer.vue', () => ({ default: { template: '<div><slot/></div>' } }));
 vi.mock('@/i.js', () => ({ $i: { id: 'self', policies: { canSearchNotes: true, canSearchUsers: true } }, ensureSignin: () => ({ id: 'self', username: 'self', policies: { canSearchNotes: true, canSearchUsers: true }, avatarDecorations: [] }) }));
 vi.mock('@/utility/hatady-activity-actions.js', () => ({ useHatadyActivityActions: () => ({ openProfile: vi.fn(), openConversation: vi.fn(), openSession: vi.fn(), openMediaDetailById: vi.fn() }) }));
 vi.mock('@/utility/hatady-record-delete.js', () => ({ confirmHatadyAction: vi.fn() }));
 vi.mock('@/utility/hatady-ui.js', () => ({ hatadyNotify: vi.fn() }));
 vi.mock('@/instance.js', () => ({ instance: { name: 'example.test' } }));
-vi.mock('@/utility/external-api.js', () => ({ getExternalEmojiUrlMapForHost: () => ({ cached: 'https://connected.test/cached.webp' }) }));
+vi.mock('@/utility/external-api.js', () => ({
+	getExternalEmojiUrlMapForHost: () => ({ cached: 'https://connected.test/cached.webp' }),
+	getExternalEmojiUrlMap: async () => ({ cached: 'https://connected.test/cached.webp' }),
+	callExternalApi: async (endpoint: string) => endpoint === 'i/notifications' ? feed.notifications : undefined,
+}));
 vi.mock('@/utility/media-proxy.js', () => ({ getStaticImageUrl: (url: string) => url }));
 vi.mock('@/utility/scroll-to-visibility.js', async () => {
 	const { ref } = await import('vue');
 	return { scrollToVisibility: () => ({ showEl: ref(false) }) };
 });
-vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(async (endpoint: string) => endpoint === 'i/registry/keys' ? [] : endpoint === 'i/registry/get-all' ? {} : undefined) }));
+vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(async (endpoint: string) => endpoint === 'notes/user-list-timeline' ? feed.notes : endpoint === 'i/registry/keys' ? [] : endpoint === 'i/registry/get-all' ? {} : undefined) }));
 vi.mock('@/utility/notification-filter.js', () => ({ NOTIFICATION_FILTER_POLICY_NOTICE_ID: 'policy' }));
 vi.mock('@/i18n.js', async () => {
 	const { I18n } = await import('@@/js/i18n.js');
@@ -72,23 +81,93 @@ const user = (host: string | null = 'author.test') => ({
 });
 const note = () => ({ id: 'n1', user: user('note.test'), text: 'こんにちは、きょうは :flower: が咲いたよ。', emojis: { flower: 'https://note.test/body-flower.webp' }, files: [] });
 
-async function mount(component: Component, notification: unknown, popup = true) {
+function nestedNote() {
+	const reply = { ...note(), id: 'reply', user: { ...user('reply.test'), isCat: true }, emojis: { flower: 'https://reply.test/flower.webp' }, cw: 'なかなか、:flower:', text: 'protected reply' };
+	const renote = { ...note(), id: 'quote', user: user('quote.test'), emojis: { flower: 'https://quote.test/flower.webp' } };
+	return { ...note(), replyId: reply.id, reply, renoteId: renote.id, renote };
+}
+
+async function mount(component: Component, notification: unknown, popup = true, extra: Record<string, unknown> = {}) {
 	const root = window.document.createElement('div');
 	window.document.body.append(root);
-	app = createApp({ render: () => h(component, { notification, embedded: popup, toast: popup, sourceHost: 'connected.test' }) });
+	app = createApp({ render: () => h(component, { notification, embedded: popup, toast: popup, sourceHost: 'connected.test', ...extra }) });
 	app.component('Mfm', Mfm);
 	app.component('MkAvatar', MkAvatar);
 	app.component('MkUserName', MkUserName);
 	app.component('MkA', { props: ['to'], template: '<a :href="to"><slot/></a>' });
 	app.component('MkTime', { template: '<time/>' });
 	app.component('I18n', { template: '<span><slot/></span>' });
+	app.component('PageWithHeader', { template: '<main><slot/></main>' });
+	app.component('MkLoading', () => null);
 	app.directive('user-preview', {});
+	app.directive('tooltip', {});
 	app.mount(root);
+	await nextTick();
 	await nextTick();
 	return root;
 }
 
 describe('notification custom emoji and avatar decorations', () => {
+	it.each([false, true])('keeps the summary title, text wrapping and each referenced note dictionary (toast=%s)', async toast => {
+		const root = await mount(MkNotification, { type: 'reply', id: 'notice', user: user(), note: nestedNote() }, toast);
+		const link = root.querySelector('a[href="/notes/n1"]');
+		expect(link?.getAttribute('title')).toBe(note().text + '\n\nRE: なかなか、:flower:\n\nRN: ' + note().text);
+		expect(Array.from(link?.querySelectorAll('img') ?? [], element => element.getAttribute('src'))).toEqual([
+			'https://note.test/body-flower.webp', 'https://reply.test/flower.webp', 'https://quote.test/flower.webp',
+		]);
+		expect(link?.textContent).toContain('なかなか、');
+		expect(link?.textContent).not.toContain('protected reply');
+		expect(link?.querySelector('wbr') != null).toBe(toast);
+		expect(link?.querySelector('span')?.style.whiteSpace).toBe(toast ? 'pre-wrap' : 'pre');
+	});
+
+	it('leaves a missing renote target empty, keeping the notification link', async () => {
+		const root = await mount(MkNotification, { type: 'renote', id: 'notice', user: user(), note: { ...note(), renote: null } });
+		const link = root.querySelector('a[href="/notes/n1"]');
+		expect(link?.getAttribute('title')).toBe('');
+		expect(link?.textContent.trim()).toBe('');
+		expect(link?.querySelector('img')).toBeNull();
+	});
+
+	it.each(['renote', 'renote:grouped'])('keeps a hidden %s wrapper from exposing its reference in the title or body', async type => {
+		const root = await mount(MkNotification, { type, id: 'notice', user: user(), users: [user()], note: { ...nestedNote(), isHidden: true } });
+		const link = root.querySelector('a[href="/notes/n1"]');
+		expect(link?.textContent.trim()).toBe(link?.getAttribute('title'));
+		expect(link?.getAttribute('title')).toMatch(/^\(.+\)$/);
+		expect(link?.querySelector('img')).toBeNull();
+		expect(link?.textContent).not.toContain('こんにちは');
+	});
+
+	it('binds each grouped reaction row to its own recursive note summary', async () => {
+		const root = await mount(MkNotification, { type: 'reaction:groupedByUser', id: 'group', user: user(), reactions: [
+			{ note: nestedNote(), reaction: '🌸' },
+			{ note: { ...note(), id: 'second', emojis: { flower: 'https://second.test/flower.png' } }, reaction: '🌸' },
+		] }, false);
+		expect(root.querySelector('a[href="/notes/n1"] img[data-host="reply.test"]')?.getAttribute('src')).toBe('https://reply.test/flower.webp');
+		expect(root.querySelector('a[href="/notes/second"] img[data-custom-emoji]')?.getAttribute('src')).toBe('https://second.test/flower.png');
+	});
+
+	it.each(['quote', 'renote', 'statusbar'])('keeps referenced content behind the outer warning in %s summaries', async view => {
+		const warned = { ...nestedNote(), cw: 'CW :flower:' };
+		feed.notes = [warned];
+		const root = view === 'statusbar'
+			? await mount(StatusbarUserList, undefined, false, { userListId: 'list', display: 'marquee', refreshIntervalSec: 60 })
+			: await mount(MkNotification, { type: view, id: 'notice', user: user(), note: warned });
+		const link = root.querySelector('a[href="/notes/n1"]');
+		expect(link?.textContent.trim()).toBe('CW');
+		if (view !== 'statusbar') expect(link?.getAttribute('title')).toBe(warned.cw);
+		expect(Array.from(link?.querySelectorAll('img') ?? [], element => element.getAttribute('src'))).toEqual(['https://note.test/body-flower.webp']);
+	});
+
+	it('renders the per-note summary inside the actual statusbar marquee', async () => {
+		feed.notes = [nestedNote()];
+		const root = await mount(StatusbarUserList, undefined, false, { userListId: 'list', display: 'marquee', refreshIntervalSec: 60 });
+		const link = root.querySelector('a[href="/notes/n1"]');
+		expect(Array.from(link?.querySelectorAll('img') ?? [], element => element.getAttribute('data-host'))).toEqual(['note.test', 'reply.test', 'quote.test']);
+		expect(link?.textContent).toContain('なかなか、');
+		expect(link?.querySelector('wbr')).toBeNull();
+	});
+
 	it.each(['MkNotification.vue'])('%s: compiles the reaction image size rule to a browser selector', async (name) => {
 		const filename = `src/components/${name}`;
 		const source = notificationSource;
