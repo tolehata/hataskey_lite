@@ -4082,6 +4082,25 @@ _deliveryTargetControl:
 
 # 旗鯖独自機能の翻訳。地震津波機能は翻訳対象外。
 _hata:
+  _emojiWordSuggest:
+    title: "絵文字の提案"
+    enabled: "言葉から絵文字を提案する"
+    enabledDescription: "投稿欄で打った言葉に合うカスタム絵文字を出します。選ぶと、その言葉が絵文字に置き換わります"
+    touch: "スマホでも出す"
+    touchDescription: "入力欄の上に出します。この端末だけの設定です"
+    mutedWords: "提案しない言葉"
+    mutedWordsDescription: "スマホでは候補の × を長押しして足せます。押すと外れます"
+    mutedWordsEmpty: "まだありません"
+    addMutedWord: "言葉を足す"
+    replace: "「{word}」を置き換え"
+    candidates: "「{word}」の絵文字の候補"
+    choose: "えらぶ"
+    next: "次へ"
+    prev: "前へ"
+    insert: "入れる"
+    stop: "やめる"
+    close: "閉じる"
+    enterKeepsNewline: "Enter は改行のまま"
   _highlights:
     title: "ハイライト"
     date: "日付"

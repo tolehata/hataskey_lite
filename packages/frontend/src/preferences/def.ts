@@ -938,6 +938,14 @@ export const PREF_DEF = definePreferences({
 	'simpleUi.deckMode': {
 		default: false,
 	},
+	// 旗鯖fork: 投稿欄で打った言葉に合うカスタム絵文字を、入力中の行より上に候補として出す（emoji-suggest/DESIGN.md）
+	'emojiWordSuggest.enabled': {
+		default: true,
+	},
+	// 旗鯖fork: 言葉からの提案を出さない言葉（候補の × の長押し・設定画面で足す）
+	'emojiWordSuggest.mutedWords': {
+		default: [] as string[],
+	},
 	// 旗鯖fork: 通常Hataskey UI(左サイドメニュー)を手動で縮小(折りたたみ)するか。
 	// true = アイコンのみの細い表示。デスクトップのみ。
 	'simpleUi.sidebarCollapsed': {

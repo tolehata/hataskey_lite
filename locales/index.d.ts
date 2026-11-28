@@ -15210,6 +15210,80 @@ export interface Locale extends ILocale {
         "hasDeliveryTargets": string;
     };
     "_hata": {
+        "_emojiWordSuggest": {
+            /**
+             * 絵文字の提案
+             */
+            "title": string;
+            /**
+             * 言葉から絵文字を提案する
+             */
+            "enabled": string;
+            /**
+             * 投稿欄で打った言葉に合うカスタム絵文字を出します。選ぶと、その言葉が絵文字に置き換わります
+             */
+            "enabledDescription": string;
+            /**
+             * スマホでも出す
+             */
+            "touch": string;
+            /**
+             * 入力欄の上に出します。この端末だけの設定です
+             */
+            "touchDescription": string;
+            /**
+             * 提案しない言葉
+             */
+            "mutedWords": string;
+            /**
+             * スマホでは候補の × を長押しして足せます。押すと外れます
+             */
+            "mutedWordsDescription": string;
+            /**
+             * まだありません
+             */
+            "mutedWordsEmpty": string;
+            /**
+             * 言葉を足す
+             */
+            "addMutedWord": string;
+            /**
+             * 「{word}」を置き換え
+             */
+            "replace": ParameterizedString<"word">;
+            /**
+             * 「{word}」の絵文字の候補
+             */
+            "candidates": ParameterizedString<"word">;
+            /**
+             * えらぶ
+             */
+            "choose": string;
+            /**
+             * 次へ
+             */
+            "next": string;
+            /**
+             * 前へ
+             */
+            "prev": string;
+            /**
+             * 入れる
+             */
+            "insert": string;
+            /**
+             * やめる
+             */
+            "stop": string;
+            /**
+             * 閉じる
+             */
+            "close": string;
+            /**
+             * Enter は改行のまま
+             */
+            "enterKeepsNewline": string;
+        };
         "_highlights": {
             /**
              * ハイライト

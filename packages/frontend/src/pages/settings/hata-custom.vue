@@ -67,6 +67,27 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<FormSection v-show="showsCategory('post')" data-settings-section-anchor="owner:hata-custom:post-form" :data-settings-section-label="generalCopy.postForm" data-settings-section-icon="ti ti-forms" tabindex="-1">
 				<template #label>{{ generalCopy.postForm }}</template>
 				<MkSwitch v-model="showHashtagButtonInPostForm"><template #label>{{ generalCopy.showHashtagButton }}</template></MkSwitch>
+				<!-- 旗鯖fork: 言葉から絵文字を提案する（emoji-suggest/DESIGN.md §5） -->
+				<MkSwitch v-model="emojiWordSuggestEnabled" style="margin-top: 14px;">
+					<template #label>{{ emojiWordCopy.enabled }}</template>
+					<template #caption>{{ emojiWordCopy.enabledDescription }}</template>
+				</MkSwitch>
+				<MkSwitch v-model="emojiWordSuggestTouch" :disabled="!emojiWordSuggestEnabled" style="margin-top: 10px;">
+					<template #label>{{ emojiWordCopy.touch }}</template>
+					<template #caption>{{ emojiWordCopy.touchDescription }}</template>
+				</MkSwitch>
+				<div :class="$style.emojiWordMuted">
+					<div :class="$style.emojiWordMutedHead">{{ emojiWordCopy.mutedWords }}</div>
+					<div :class="$style.emojiWordMutedCaption">{{ emojiWordCopy.mutedWordsDescription }}</div>
+					<div v-if="emojiWordMutedWords.length > 0" :class="$style.emojiWordMutedList">
+						<button v-for="word in emojiWordMutedWords" :key="word" type="button" class="_button" :class="$style.emojiWordMutedChip" @click="removeEmojiWordMutedWord(word)">{{ word }}<i class="ti ti-x"></i></button>
+					</div>
+					<div v-else :class="$style.emojiWordMutedCaption">{{ emojiWordCopy.mutedWordsEmpty }}</div>
+					<div :class="$style.emojiWordMutedAdd">
+						<MkInput v-model="emojiWordNewMutedWord" :placeholder="emojiWordCopy.addMutedWord" style="flex: 1;" @enter="addEmojiWordMutedWord"/>
+						<button type="button" class="_buttonPrimary" :class="$style.emojiWordMutedAddButton" :disabled="emojiWordNewMutedWord.trim() === ''" @click="addEmojiWordMutedWord">{{ emojiWordCopy.addMutedWord }}</button>
+					</div>
+				</div>
 			</FormSection>
 			<!-- 旗鯖fork: bot ユーザーの投稿をタイムラインから非表示にする + 許可アカウント指定 -->
 			<FormSection v-show="showsCategory('timeline')" data-settings-section-anchor="owner:hata-custom:bot-filter" :data-settings-section-label="generalCopy.hideBotPosts" data-settings-section-icon="ti ti-robot-off" tabindex="-1">
@@ -274,7 +295,7 @@ import { definePage } from '@/page.js';
 import { getHiddenReactions, hiddenReactionsVersion } from '@/utility/hidden-reactions.js';
 // 旗鯖fork: deckIgnoreWidth / setDeckIgnoreWidth は Hataskey UI 設定モーダル側で消費するのみ。
 // 旗鯖fork: 端末ローカルのミュートリアクション非表示と折りたたみ端末レイアウトを使うため import。
-import { hideMutedReactionsLocal, setHideMutedReactionsLocal, foldableLayoutMode, setFoldableLayoutMode } from '@/utility/hatasaba-device-prefs.js';
+import { hideMutedReactionsLocal, setHideMutedReactionsLocal, foldableLayoutMode, setFoldableLayoutMode, emojiWordSuggestTouchEnabled, setEmojiWordSuggestTouchEnabled } from '@/utility/hatasaba-device-prefs.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { store } from '@/store.js';
 import { postSendDelayChoice, setPostSendDelayChoice } from '@/utility/post-send-delay.js';
@@ -328,6 +349,24 @@ watch(() => props.presentationCategory, category => {
 // を読む。設定 UI 側だけ miLocalStorage (useLSBool) に書き込む実装になっており、
 // 書き先と読み先がズレていてトグルが機能していなかったので prefer.model に修正。
 const showHashtagButtonInPostForm = prefer.model('showHashtagButtonInPostForm');
+// 旗鯖fork: 言葉から絵文字を提案する。本体の切り替えと提案しない言葉は同期、スマホでも出すかは端末ごと
+const emojiWordCopy = i18n.ts._hata._emojiWordSuggest;
+const emojiWordSuggestEnabled = prefer.model('emojiWordSuggest.enabled');
+const emojiWordSuggestTouch = computed({
+	get: () => emojiWordSuggestTouchEnabled.value,
+	set: (v: boolean) => setEmojiWordSuggestTouchEnabled(v),
+});
+const emojiWordMutedWords = prefer.r['emojiWordSuggest.mutedWords'];
+const emojiWordNewMutedWord = ref('');
+function addEmojiWordMutedWord() {
+	const word = emojiWordNewMutedWord.value.trim();
+	if (word === '') return;
+	if (!emojiWordMutedWords.value.includes(word)) prefer.commit('emojiWordSuggest.mutedWords', [...emojiWordMutedWords.value, word]);
+	emojiWordNewMutedWord.value = '';
+}
+function removeEmojiWordMutedWord(word: string) {
+	prefer.commit('emojiWordSuggest.mutedWords', emojiWordMutedWords.value.filter(w => w !== word));
+}
 // 旗鯖fork(#31): ミュートユーザーのリアクション非表示（端末ローカル）。ベータ機能から正式機能へ移動。
 const hideMutedReactions = computed({
 	get: () => hideMutedReactionsLocal.value,
@@ -525,6 +564,14 @@ definePage({ title: copy.title, icon: 'ti ti-flag' });
 </script>
 
 <style lang="scss" module>
+/* 旗鯖fork: 言葉から絵文字を提案する：提案しない言葉 */
+.emojiWordMuted { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.emojiWordMutedHead { font-weight: bold; font-size: 0.95em; }
+.emojiWordMutedCaption { font-size: 0.85em; color: var(--MI_THEME-fgTransparentWeak); }
+.emojiWordMutedList { display: flex; flex-wrap: wrap; gap: 6px; }
+.emojiWordMutedChip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--MI_THEME-divider); border-radius: 999px; font-size: 0.9em; }
+.emojiWordMutedAdd { display: flex; align-items: center; gap: 8px; }
+.emojiWordMutedAddButton { flex: none; padding: 8px 14px; border-radius: 999px; }
 
 /* 旗鯖fork: bot 許可アカウントリスト */
 .botAllowlistHead {

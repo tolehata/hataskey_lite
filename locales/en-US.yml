@@ -3923,6 +3923,25 @@ _deliveryTargetControl:
 
 # Hataskey-specific features. Hanaawase and earthquake/tsunami features are intentionally excluded.
 _hata:
+  _emojiWordSuggest:
+    title: "Emoji suggestions"
+    enabled: "Suggest emoji from words"
+    enabledDescription: "Shows custom emoji that match the word you typed in the post form. Choosing one replaces the word with the emoji"
+    touch: "Also show on phones"
+    touchDescription: "Shown above the text box. This setting applies to this device only"
+    mutedWords: "Words not to suggest"
+    mutedWordsDescription: "On phones, long-press × on the suggestions to add a word. Tap a word to remove it"
+    mutedWordsEmpty: "None yet"
+    addMutedWord: "Add word"
+    replace: "Replace \"{word}\""
+    candidates: "Emoji suggestions for \"{word}\""
+    choose: "Choose"
+    next: "Next"
+    prev: "Previous"
+    insert: "Insert"
+    stop: "Stop"
+    close: "Close"
+    enterKeepsNewline: "Enter still adds a new line"
   _highlights:
     title: "Highlights"
     date: "Date"

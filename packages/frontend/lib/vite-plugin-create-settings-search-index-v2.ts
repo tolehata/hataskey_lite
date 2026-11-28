@@ -2356,6 +2356,12 @@ const EXPLICIT_CONTROL_STORAGE_BINDINGS_V2: Readonly<Record<string, Readonly<Rec
 		'model:postDelayChoiceModel': { refs: [{ kind: 'local', key: 'hataPostDelayEnabled' }, { kind: 'local', key: 'hataPostDelaySeconds' }], evidence: 'postDelayChoiceModel の setter は setPostSendDelayChoice() を通じ、この端末の hataPostDelayEnabled と hataPostDelaySeconds を更新する' },
 		'model:classicNoteSpacingDisplay': { refs: [{ kind: 'pref', key: 'simpleUi.classicNoteSpacing' }], evidence: 'classicNoteSpacingDisplay の setter は simpleUi.classicNoteSpacing を更新する' },
 		'click:addBotAllowlistUser': { refs: [{ kind: 'pref', key: 'simpleUi.botAllowlist' }], evidence: 'addBotAllowlistUser() は simpleUi.botAllowlist を更新する' },
+		// 旗鯖fork: 言葉から絵文字を提案する（emoji-suggest/DESIGN.md §5）
+		'model:emojiWordSuggestTouch': { refs: [{ kind: 'local', key: 'hataEmojiWordSuggestTouch' }], evidence: 'emojiWordSuggestTouch の setter は setEmojiWordSuggestTouchEnabled() を通じ、この端末の hataEmojiWordSuggestTouch を更新する' },
+		'click:addEmojiWordMutedWord': { refs: [{ kind: 'pref', key: 'emojiWordSuggest.mutedWords' }], evidence: 'addEmojiWordMutedWord() は入力した言葉を emojiWordSuggest.mutedWords に足す' },
+		'click:removeEmojiWordMutedWord(word)': { refs: [{ kind: 'pref', key: 'emojiWordSuggest.mutedWords' }], evidence: 'removeEmojiWordMutedWord() は押した言葉を emojiWordSuggest.mutedWords から外す' },
+		'model:emojiWordNewMutedWord': { refs: [{ kind: 'pref', key: 'emojiWordSuggest.mutedWords' }], evidence: '足す言葉の下書き。addEmojiWordMutedWord()（ボタン・Enter）で emojiWordSuggest.mutedWords に足される' },
+		'enter:addEmojiWordMutedWord': { refs: [{ kind: 'pref', key: 'emojiWordSuggest.mutedWords' }], evidence: '入力欄の Enter は addEmojiWordMutedWord() で emojiWordSuggest.mutedWords に足す' },
 	},
 	'src/pages/settings/migration.vue': {
 		'model:moveToAccount': { refs: [{ kind: 'api', endpoint: 'i/update', fields: ['movedTo'] }], evidence: 'move() は移行先を現在アカウントの i/update 経路へ保存する' },

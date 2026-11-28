@@ -73,6 +73,14 @@ export function setTabSwipeEnabled(v: boolean): void {
 	miLocalStorage.setItem('hatasabaTabSwipeEnabled', v ? 'true' : 'false');
 }
 
+// 旗鯖fork: 言葉から絵文字を提案するのを、スマホ（タッチ操作）でも出すか。
+// PC とスマホで好みが分かれるため、プロファイル同期しない。未設定は true。
+export const emojiWordSuggestTouchEnabled = ref(miLocalStorage.getItem('hataEmojiWordSuggestTouch') !== 'false');
+export function setEmojiWordSuggestTouchEnabled(v: boolean): void {
+	emojiWordSuggestTouchEnabled.value = v;
+	miLocalStorage.setItem('hataEmojiWordSuggestTouch', v ? 'true' : 'false');
+}
+
 // 右ウィジェットバーの幅は端末ごとに保ち、ウィジェットの内容やプロファイルとは分ける。
 export const rightWidgetsCollapsed = ref(miLocalStorage.getItem('hataRightWidgetsCollapsed') === 'true');
 export function setRightWidgetsCollapsed(collapsed: boolean): void {
