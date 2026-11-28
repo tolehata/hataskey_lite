@@ -84,12 +84,12 @@ const router = useRouter();
 const isDeleted = ref(false);
 
 function noteClick(ev: MouseEvent) {
-	if (!expandOnNoteClick || window.getSelection()?.toString() !== '' || prefer.s.expandOnNoteClickBehavior === 'doubleClick') ev.stopPropagation();
+	if (props.note == null || !expandOnNoteClick || window.getSelection()?.toString() !== '' || prefer.s.expandOnNoteClickBehavior === 'doubleClick') ev.stopPropagation();
 	else router.pushByPath(notePage(props.note));
 }
 
 function noteDblClick(ev: MouseEvent) {
-	if (!expandOnNoteClick || window.getSelection()?.toString() !== '' || prefer.s.expandOnNoteClickBehavior === 'click') ev.stopPropagation();
+	if (props.note == null || !expandOnNoteClick || window.getSelection()?.toString() !== '' || prefer.s.expandOnNoteClickBehavior === 'click') ev.stopPropagation();
 	else router.pushByPath(notePage(props.note));
 }
 </script>
