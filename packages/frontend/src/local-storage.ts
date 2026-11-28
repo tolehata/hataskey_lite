@@ -58,6 +58,7 @@ export type Keys = (
 	'hatasabaLastAntennaId' | // 旗鯖fork: Hataskey UIで最後に開いたアンテナ(端末ごと)
 	'hatasabaDeckIgnoreWidth' | // 旗鯖fork(#6): 画面幅に関係なくデッキ表示を強制する端末ローカル設定(プロファイル非同期)
 	'hatasabaTabSwipeEnabled' | // 旗鯖fork: Hataskey UIの左右スワイプによるタブ移動(端末ローカル・既定ON)
+	'hataPostLongPressTipSeen' | // 旗鯖fork(2026-11-19): 投稿ボタンの長押しの案内を見たか（端末ごと）
 	'hataRightWidgetsCollapsed' | // 右ウィジェットバーの開閉。端末ローカル。
 	'hataFoldableLayout' | // 旗鯖fork: 横開き折りたたみ端末向けレイアウト(auto/on/off・端末ローカル・プロファイル非同期)
 	'hataHideMutedReactions' | // 旗鯖fork(#31): ミュートユーザーのリアクションをチップから隠す端末ローカル設定
@@ -66,8 +67,8 @@ export type Keys = (
 	'hata_muted_reactions_local_migrated' | // 旗鯖fork(#31): 旧設定→端末ローカルへの移行済みフラグ
 	'hataWhatsNewShownVersion' | // 旗鯖fork: 「今回の更新内容」を出した旗鯖の版(端末ごと。版が上がると再表示)
 	'hata_sidebar_v7_migrated' | // 旗鯖fork: サイドバーへ「キャッシュをクリア」を追加済みか
-	'hataPostDelayEnabled' | // 旗鯖fork(ベータ): 投稿前カウントダウンを使うか(端末ローカル)
-	'hataPostDelaySeconds' | // 旗鯖fork(ベータ): 投稿前カウントダウンの秒数(3・5・10秒)
+	'hataPostDelayEnabled' | // 旗鯖fork: 投稿前カウントダウンを使うか(端末ローカル)
+	'hataPostDelaySeconds' | // 旗鯖fork: 投稿前カウントダウンの秒数(3・5・10秒)
 	'hataSideStudio' | // 旗鯖fork: HataSideStudio の端末ローカルなプロファイルと拡大/縮小レイアウト
 	'hataSideStudioTutorialDone' | // 旗鯖fork: HataSideStudio の初回チュートリアルを完了またはスキップ済みか(端末ローカル)
 	'hataskeyUi3MobileOrder' | // UI SのモバイルTLメニュー。上部ナビ設定が変わった場合はその並びを優先する。

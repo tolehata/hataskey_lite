@@ -13,60 +13,55 @@ describe('post send delay UI wiring', () => {
 	for (const component of ['src/components/MkPostForm.vue', 'src/components/MkPostFormSimple.vue']) {
 		test(`${component} は既存の notes/create の直前で端末内カウントを行う`, () => {
 			const vue = source(component);
-			expect(vue).toContain('from \'@/utility/post-send-delay.js\'');
+			expect(vue).toContain("from '@/utility/post-send-delay.js'");
 			expect(vue).toContain('await postDelay.begin(postSendDelaySeconds.value)');
-			expect(vue).not.toContain('postDelayFrame');
-			expect(vue).not.toContain('postDelay.frameStyle.value');
-			expect(vue).toContain(':cancelLabel="i18n.ts._hata._postDelay.cancel"');
-			expect(vue).toContain(':sendNowLabel="i18n.ts._hata._postDelay.sendNow"');
-			expect(vue).toContain('<MkHataPostDelayStatus v-if="postDelay.active.value" compact');
 			expect(vue.indexOf('await postDelay.begin(postSendDelaySeconds.value)')).toBeLessThan(vue.indexOf('const request: Promise<Misskey.entities.Note | null>'));
+		});
+
+		// 2026-11-20 利用者の指示: 待機のカプセルをやめ、投稿ボタンが数字で数える。押すとすぐ投稿、取り消しは右の ✕
+		test(`${component} は投稿ボタンで数え、押すとすぐ投稿、右の ✕ で取り消す`, () => {
+			const vue = source(component);
+			expect(vue).not.toContain('MkHataPostDelayStatus');
+			expect(vue).not.toContain('postDelayStatusTarget');
+			expect(vue).toContain(':countdownSeconds="postDelay.remainingSeconds.value"');
+			expect(vue).toContain('function onSubmitClick(ev: MouseEvent) {');
+			expect(vue).toContain('\tif (postDelay.active.value) {\n\t\tpostDelay.sendNow();\n\t\treturn;\n\t}');
+			expect(vue).toContain('@click="onSubmitClick"');
+			expect(vue).toContain('!canPost && !postDelay.active.value');
+			expect(vue).toMatch(/<button v-if="postDelay\.active\.value"[^>]*data-hata-post-delay-cancel @click="postDelay\.cancel\(\)">/u);
+			expect(vue.indexOf('data-cy-open-post-form-submit')).toBeLessThan(vue.indexOf('data-hata-post-delay-cancel'));
+			expect(vue).toContain(':aria-label="i18n.ts._hata._postDelay.cancel"');
+		});
+
+		test(`${component} はカウント中もフォームを触れないようにし、投稿ボタンと ✕ だけ押せる`, () => {
+			const vue = source(component);
+			expect(vue).toContain('.postDelayActive > * {\n\tpointer-events: none;\n}');
+			expect(vue).toContain('.postDelayActive .submit {\n\tpointer-events: auto;\n}');
+			expect(vue).not.toContain('.postDelayStatus');
 		});
 	}
 
-	test('公開範囲別の枠色と周回枠はカウント中に描画せず、操作ロックだけを維持する', () => {
+	test('公開範囲別の枠色はカウント中に描画しない', () => {
 		const vue = source('src/components/MkPostForm.vue');
 		expect(vue).toContain('if (postDelay.active.value) return undefined;');
 		expect(vue).toContain('boxShadow: `inset 0 0 0 ${w}px ${color}`');
 		expect(vue).not.toContain('.postDelayFrame');
-		expect(vue).toContain('.postDelayActive > :not(.postDelayStatus)');
 	});
 
-	test('通常投稿フォームの待機操作は中央に収め、送信ボタンの外寸を固定する', () => {
-		const status = source('src/components/MkHataPostDelayStatus.vue');
+	test('投稿ボタンの数字は 5→4→3→2→1 と1秒ごとに入れ替わり、押すとすぐ投稿することを読み上げる', () => {
 		const submitVisual = source('src/components/MkHataPostSubmitVisual.vue');
-		for (const component of ['src/components/MkPostForm.vue', 'src/components/MkPostFormSimple.vue']) {
-			const vue = source(component);
-			expect(vue).toMatch(/\.postDelayStatus\s*\{[^}]*left:\s*50%;[^}]*width:\s*min\(330px,/s);
-			expect(vue).toMatch(/\.postDelayStatus\s*\{[^}]*box-sizing:\s*border-box;[^}]*overflow:\s*hidden;/s);
-			expect(vue).toMatch(/\.postDelayStatus\s*\{[^}]*--hata-delay-base-transform:\s*translateX\(-50%\);[^}]*transform:\s*var\(--hata-delay-base-transform\);/s);
-			expect(vue).toMatch(/\.submitInner\s*\{[^}]*width:\s*90px;[^}]*min-width:\s*90px;/s);
-			expect(vue).toMatch(/\.submitInner, \.submitInnerMenu\s*\{[^}]*display:\s*flex;[^}]*height:\s*34px;[^}]*align-items:\s*center;[^}]*line-height:\s*1;/s);
-		}
-		expect(status).toContain(".root[data-compact='true']");
-		expect(status).not.toContain(".root[data-compact='true']{display:grid;width:100%");
-		expect(status).toMatch(/\.cancel,.sendNow\{[^}]*width:auto;[^}]*min-width:0;/);
-		expect(status).toContain('data-send-status-count');
-		expect(status).toMatch(/\.phrase\{[^}]*align-items:center;[^}]*line-height:1\.35;/);
-		expect(status).toMatch(/\.digit\{[^}]*height:100%;[^}]*place-items:center;[^}]*line-height:1/);
 		expect(submitVisual).toContain('data-send-count');
-		expect(submitVisual).toMatch(/\.root:not\(\.iconOnly\)\{width:100%;min-width:0;max-width:100%\}/);
-		expect(submitVisual).toMatch(/\.root\[data-state='countdown'\] \.state\{gap:4px\}/);
-		expect(submitVisual).toMatch(/\.root\[data-state='countdown'\] \.label\{[^}]*font-size:\.78em;[^}]*text-overflow:clip/);
-		expect(submitVisual).toMatch(/\.countdown\{[^}]*width:1\.6em;[^}]*flex:0 0 1\.6em/);
-		expect(submitVisual).toContain(":key=\"countdownSeconds\"");
-		expect(status).toContain('.hata-delay-status-complete-leave-to');
-		expect(status).toContain('translateY(-14px)');
-		expect(status).toContain('.hata-delay-status-cancel-leave-to');
+		expect(submitVisual).toContain(':key="countdownSeconds"');
+		expect(submitVisual).toContain('{{ sendNowText }}');
+		expect(submitVisual).toContain('const sendNowText = i18n.ts._hata._postDelay.sendNow;');
+		expect(submitVisual).toContain(':global(.hata-submit-digit-enter-from){opacity:0;transform:scale(1.9)}');
+		expect(submitVisual).toContain(':global(.hata-submit-digit-leave-to){opacity:0;transform:scale(.4)}');
+		expect(submitVisual).toMatch(/prefers-reduced-motion:reduce[^\n]*hata-submit-digit-enter-active/u);
 	});
 
-	test('通常投稿ダイアログだけ待機カプセルをフォーム直下へ出す', () => {
+	test('通常投稿ダイアログは待機カプセルの置き場を持たない', () => {
 		const dialog = source('src/components/MkPostFormDialog.vue');
-		const form = source('src/components/MkPostForm.vue');
-		expect(dialog).toContain(':postDelayStatusTarget="postDelayStatusTarget"');
-		expect(dialog).toMatch(/<MkPostForm[\s\S]*?\/>\s*<div ref="postDelayStatusTarget"/u);
-		expect(form).toContain('<Teleport :to="props.postDelayStatusTarget ?? \'body\'" :disabled="props.postDelayStatusTarget == null">');
-		expect(form).toMatch(/\.postDelayStatusExternal\s*\{[^}]*position:\s*relative;[^}]*left:\s*auto;[^}]*bottom:\s*auto;[^}]*--hata-delay-base-transform:\s*none;/su);
+		expect(dialog).not.toContain('postDelayStatusTarget');
 	});
 
 	test('各投稿UIは通常投稿の上部トーストだけを省き、文脈付き通知と成功表示を保つ', () => {
@@ -81,6 +76,22 @@ describe('post send delay UI wiring', () => {
 	});
 
 
+	test('投稿前カウントダウンは正式機能: 新旧の設定画面の投稿フォーム欄に置き、ベータ一覧から外す', () => {
+		const legacy = source('src/pages/settings/hata-custom.vue');
+		const surface = source('src/pages/settings-redesign/SettingsPreferencesSurface.vue');
+		const search = source('src/pages/settings-redesign/settings-preferences-search-index.ts');
+		// 旧画面（hata-custom）: 「しない・3秒・5秒・10秒」の1つの選択肢
+		expect(legacy).toContain('<MkRadios v-model="postDelayChoiceModel">');
+		for (const seconds of [0, 3, 5, 10]) expect(legacy).toContain(`<option :value="${seconds}">`);
+		expect(legacy.indexOf('{{ generalCopy.postFormBorder }}')).toBeLessThan(legacy.indexOf('postDelayChoiceModel'));
+		// 新しい設定画面: 投稿と絵文字 > 投稿フォーム（post.section0）に、端末ごとの設定として置く
+		expect(surface).toContain('<MkRadios :modelValue="postSendDelayChoice" @update:modelValue="setPostSendDelayChoice($event)">');
+		expect(surface).toContain(':data-settings-search-id="postSendDelaySearchId"');
+		expect(surface).toContain("return props.categoryId == null ? destination.value?.id === 'timeline-post-form' : sectionId === 'post.section0';");
+		for (const seconds of [0, 3, 5, 10]) expect(surface).toContain(`<option :value="${seconds}">`);
+		expect(search).toContain("storageRefs: [{ kind: 'local', key: 'hataPostDelayEnabled' }, { kind: 'local', key: 'hataPostDelaySeconds' }],");
+		expect(search).toContain("persistence: 'device',");
+	});
 
 	test('待機は端末ローカル設定で、設定の持ち運びにも2項目を含める', () => {
 		const storage = source('src/local-storage.ts');

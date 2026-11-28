@@ -11,7 +11,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@dragleave="onDragleave"
 	@drop.stop="onDrop"
 >
-	<Transition :name="prefer.s.animation ? `hata-delay-status-${postDelay.exitMode.value}` : ''"><MkHataPostDelayStatus v-if="postDelay.active.value" compact :class="$style.postDelayStatus" :pattern="i18n.ts._hata._postDelay.countdown" :seconds="postDelay.remainingSeconds.value" :progress="postDelay.progress.value" :cancelLabel="i18n.ts._hata._postDelay.cancel" :sendNowLabel="i18n.ts._hata._postDelay.sendNow" @cancel="postDelay.cancel()" @sendNow="postDelay.sendNow()"/></Transition>
 	<Transition :name="prefer.s.animation ? 'hata-visibility-flash' : ''"><div v-if="visibilityFlashIcon" :class="$style.visibilityFlash" aria-hidden="true"><i :class="visibilityFlashIcon"></i></div></Transition>
 	<Transition
 		:enterActiveClass="prefer.s.animation ? $style.transition_header_enterActive : ''"
@@ -44,11 +43,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 				</button>
 				<button ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.headerRightItem" @click="playHataIconMotion($event, 'more-dots', 540); showOtherSettings()"><i class="ti ti-dots"></i></button>
 				<div :class="$style.submit">
-					<button v-click-anime class="_button" :class="$style.submitButton" :disabled="!canPost" data-cy-open-post-form-submit @click="post">
+					<button v-click-anime class="_button" :class="$style.submitButton" :disabled="!canPost && !postDelay.active.value" :title="postDelay.active.value ? i18n.ts._hata._postDelay.sendNow : undefined" data-cy-open-post-form-submit @click="onSubmitClick">
 						<div :class="$style.submitInner">
 							<MkHataPostSubmitVisual :state="submitMotionState" :idleText="submitText" :idleIcon="submitIcon" :countdownSeconds="postDelay.remainingSeconds.value"/>
 						</div>
 					</button>
+					<!-- 旗鯖fork(2026-11-20 利用者の指示): 数えているあいだだけ、右に取り消しの ✕ を出す -->
+					<Transition :name="prefer.s.animation ? 'hata-submit-cancel' : ''"><button v-if="postDelay.active.value" type="button" class="_button" :class="$style.submitCancel" :title="i18n.ts._hata._postDelay.cancel" :aria-label="i18n.ts._hata._postDelay.cancel" data-hata-post-delay-cancel @click="postDelay.cancel()"><i class="ti ti-x" aria-hidden="true"></i></button></Transition>
 					<button v-click-anime class="_button" style="margin-left: 2px;" :class="$style.submitButton" @click="showPostMenu">
 						<div :class="$style.submitInnerMenu">
 							<i class="ti ti-caret-down-filled"></i>
@@ -167,7 +168,6 @@ import XSigninDialog from '@/components/MkSigninDialog.vue';
 import MkPollEditor from '@/components/MkPollEditor.vue';
 import MkEventEditor from '@/components/MkEventEditor.vue';
 import MkScheduledNoteDelete from '@/components/MkScheduledNoteDelete.vue';
-import MkHataPostDelayStatus from '@/components/MkHataPostDelayStatus.vue';
 import MkHataPostSubmitVisual from '@/components/MkHataPostSubmitVisual.vue';
 import type { HataPostSubmitState } from '@/components/MkHataPostSubmitVisual.vue';
 import { playHataIconMotion } from '@/utility/hata-icon-motion.js';
@@ -1067,6 +1067,15 @@ async function uploadFiles() {
 	}
 }
 
+// 旗鯖fork(2026-11-20 利用者の指示): 数えているあいだに押すと、待たずにすぐ投稿する（取り消しは右の ✕）
+function onSubmitClick(ev: MouseEvent) {
+	if (postDelay.active.value) {
+		postDelay.sendNow();
+		return;
+	}
+	void post(ev);
+}
+
 async function post(ev?: MouseEvent) {
 	if (autoRenote.value && !autoRenoteAllowed()) {
 		await os.alert({ type: 'warning', text: i18n.ts._autoRenote.composeUnavailable });
@@ -1242,7 +1251,7 @@ async function post(ev?: MouseEvent) {
 		}
 	}
 
-	// 旗鯖fork(ベータ): 通常投稿・返信・引用だけを、notes/create の直前で端末内待機させる。
+	// 旗鯖fork: 通常投稿・返信・引用だけを、notes/create の直前で端末内待機させる。
 	if (postSendDelayEnabled.value && !props.updateMode) {
 		submitMotionState.value = 'countdown';
 		const shouldSend = await postDelay.begin(postSendDelaySeconds.value);
@@ -1820,53 +1829,51 @@ defineExpose({
 	}
 }
 
-.postDelayActive > :not(.postDelayStatus) {
+// 旗鯖fork(2026-11-20 利用者の指示): 数えているあいだはフォームを触れないようにし、投稿ボタン（押すとすぐ投稿）と取り消しの ✕ だけを押せるようにする
+.postDelayActive > * {
 	pointer-events: none;
 }
 
-.postDelayStatus {
-	position: absolute;
-	left: 50%;
-	bottom: 10px;
-	z-index: 1100;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	width: min(330px, calc(100% - 20px));
-	max-width: calc(100% - 20px);
-	min-width: 0;
-	padding: 7px 8px 7px 12px;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
+.postDelayActive .submit {
+	pointer-events: auto;
+}
+
+.submitCancel {
+	display: grid;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	margin-left: 4px;
+	place-items: center;
 	border-radius: 999px;
-	background: color-mix(in srgb, var(--MI_THEME-panel) 94%, transparent);
-	box-shadow: 0 6px 24px color-mix(in srgb, var(--MI_THEME-shadow) 32%, transparent);
-	box-sizing: border-box;
+	color: var(--MI_THEME-fg);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 9%, transparent);
+	font-size: 16px;
 	overflow: hidden;
-	white-space: nowrap;
-	backdrop-filter: blur(10px);
-	--hata-delay-base-transform: translateX(-50%);
-	transform: var(--hata-delay-base-transform);
+
+	&:hover {
+		background: color-mix(in srgb, var(--MI_THEME-fg) 15%, transparent);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
+}
+
+:global(.hata-submit-cancel-enter-active), :global(.hata-submit-cancel-leave-active) {
+	transition: width 220ms cubic-bezier(.16, 1, .3, 1), margin 220ms cubic-bezier(.16, 1, .3, 1), opacity 160ms ease, transform 220ms cubic-bezier(.16, 1, .3, 1);
+}
+
+:global(.hata-submit-cancel-enter-from), :global(.hata-submit-cancel-leave-to) {
+	width: 0;
+	margin-left: 0;
+	opacity: 0;
+	transform: scale(.5);
 }
 
 .visibilityFlash{display:grid;position:absolute;left:50%;top:50%;z-index:1110;width:58px;height:58px;place-items:center;border:1px solid color-mix(in srgb,var(--MI_THEME-accent) 42%,var(--MI_THEME-divider));border-radius:18px;background:color-mix(in srgb,var(--MI_THEME-panel) 88%,transparent);color:var(--MI_THEME-accent);box-shadow:0 14px 38px color-mix(in srgb,var(--MI_THEME-shadow) 24%,transparent);backdrop-filter:blur(12px);pointer-events:none;transform:translate(-50%,-50%);font-size:30px}
 :global(.hata-visibility-flash-enter-active){transition:opacity .18s ease-out,transform .24s cubic-bezier(.16,1,.3,1)}:global(.hata-visibility-flash-leave-active){transition:opacity .22s ease-in,transform .24s cubic-bezier(.4,0,1,1)}:global(.hata-visibility-flash-enter-from){opacity:0;transform:translate(-50%,-44%) scale(.82)}:global(.hata-visibility-flash-leave-to){opacity:0;transform:translate(-50%,-56%) scale(.96)}
-
-.postDelayAction,
-.postDelayActionPrimary {
-	padding: 5px 9px;
-	border-radius: 999px;
-	font-weight: 700;
-}
-
-.postDelayAction {
-	color: var(--MI_THEME-fg);
-	background: color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
-}
-
-.postDelayActionPrimary {
-	color: var(--MI_THEME-fgOnAccent);
-	background: var(--MI_THEME-accent);
-}
 
 //#region header
 .header {

@@ -78,6 +78,8 @@ function setup() {
 		uploadFiles: vi.fn(), clear: vi.fn(), emit: vi.fn(), waitForSubmitMotion: () => Promise.resolve(),
 		nextTick: vi.fn(), haptic: vi.fn(), sound: { playMisskeySfx: vi.fn() },
 		isAnnoying: () => false, output: undefined,
+		// 旗鯖fork(2026-11-26): 投稿成功後に「公開範囲のコピー」を戻す処理（ここでは写していない）
+		visibilityCopySession: { restoreAfterPost: () => false },
 	};
 	const compiled = ts.transpileModule(`${statements}\noutput = { canPost, post, saveServerDraft, saveDraft, addVisibleUser, visibleUsers, restoreServerDraft: ${restoreServerDraft}, recipients: typeof visibleRecipients === 'undefined' ? null : visibleRecipients };`, {
 		compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },

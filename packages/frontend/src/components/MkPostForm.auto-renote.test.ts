@@ -50,6 +50,8 @@ function submit(file: string, input: { updating?: boolean; postFails?: boolean; 
 		misskeyApi: api, posted: ref(false), submitMotionState: ref('idle'),
 		registerPostedAutoRenote: (note: { id: string }, value: AutoRenoteOptions) => bindPostedAutoRenote(note.id, value, scheduleApi),
 		clear, waitForSubmitMotion: () => Promise.resolve(), globalEvents: { emit }, output: undefined,
+		// 旗鯖fork(2026-11-26): 投稿成功後に「公開範囲のコピー」を戻す処理（ここでは写していない）
+		visibilityCopySession: { restoreAfterPost: () => false },
 	};
 	let source = requestSource(file);
 	if (input.poison) source = source.replace('await registerPostedAutoRenote(createdNote, submittedAutoRenote)', 'Promise.resolve()');

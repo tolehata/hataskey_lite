@@ -36,4 +36,6 @@ export interface PostFormProps {
 	instant?: boolean;
 	updateMode?: boolean;
 	// 外部サーバーへの投稿用
+	// 旗鯖fork(2026-11-26): ノートメニューの「公開範囲のコピー」から来た要求の印（utility/note-visibility-copy.ts）
+	visibilityCopy?: boolean;
 }

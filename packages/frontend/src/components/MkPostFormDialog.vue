@@ -16,14 +16,12 @@ SPDX-License-Identifier: AGPL-3.0-only
 			ref="form"
 			:class="$style.form"
 			v-bind="props"
-			:postDelayStatusTarget="postDelayStatusTarget"
 			autofocus
 			freezeAfterPosted
 			@posted="onPosted"
 			@cancel="_close()"
 			@esc="_close()"
 		/>
-		<div ref="postDelayStatusTarget" :class="$style.postDelayStatusTarget"></div>
 	</div>
 </MkModal>
 </template>
@@ -51,7 +49,6 @@ const emit = defineEmits<{
 
 const modal = useTemplateRef('modal');
 const form = useTemplateRef('form');
-const postDelayStatusTarget = useTemplateRef<HTMLDivElement>('postDelayStatusTarget');
 
 function onPosted() {
 	emit('posted');
@@ -100,12 +97,5 @@ function onModalClosed() {
   &::-webkit-scrollbar {
     display: none;
   }
-}
-
-.postDelayStatusTarget:not(:empty) {
-	display: flex;
-	flex: none;
-	justify-content: center;
-	padding-top: 8px;
 }
 </style>

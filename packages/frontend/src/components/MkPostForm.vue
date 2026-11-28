@@ -5,6 +5,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <template>
 <div
+	ref="rootEl"
 	data-htk-weather-postform
 	:data-post-form-visibility-border="visibilityBorderStyle ? 'on' : null"
 	:class="[$style.root, { [$style.modal]: modal, [$style.postDelayActive]: postDelay.active.value, _popup: modal && (!prefer.s.useBlurEffect || !prefer.s.useBlurEffectForModal || !prefer.s.removeModalBgColorForBlur), _popupAcrylic: modal && prefer.s.useBlurEffect && prefer.s.useBlurEffectForModal && prefer.s.removeModalBgColorForBlur }]"
@@ -14,7 +15,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 	@dragleave="onDragleave"
 	@drop.stop="onDrop"
 >
-	<Teleport :to="props.postDelayStatusTarget ?? 'body'" :disabled="props.postDelayStatusTarget == null"><Transition :name="prefer.s.animation ? `hata-delay-status-${postDelay.exitMode.value}` : ''"><MkHataPostDelayStatus v-if="postDelay.active.value" compact :class="[$style.postDelayStatus, { [$style.postDelayStatusExternal]: props.postDelayStatusTarget != null }]" :pattern="i18n.ts._hata._postDelay.countdown" :seconds="postDelay.remainingSeconds.value" :progress="postDelay.progress.value" :cancelLabel="i18n.ts._hata._postDelay.cancel" :sendNowLabel="i18n.ts._hata._postDelay.sendNow" @cancel="postDelay.cancel()" @sendNow="postDelay.sendNow()"/></Transition></Teleport>
 	<Transition :name="prefer.s.animation ? 'hata-visibility-flash' : ''"><div v-if="visibilityFlashIcon" :class="$style.visibilityFlash" aria-hidden="true"><i :class="visibilityFlashIcon"></i></div></Transition>
 	<header :class="$style.header">
 		<div :class="$style.headerLeft">
@@ -42,17 +42,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-else><i class="ti ti-rocket-off"></i></span>
 			</button>
 			<button ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.headerRightItem" @click="playHataIconMotion($event, 'more-dots', 540); showOtherSettings()"><i class="ti ti-dots"></i></button>
+			<!-- 旗鯖fork(2026-11-19 利用者の指示): 投稿ボタンは「↑」だけ（送ると ✔）。投稿のメニュー（▼）は離して置き、スマホでは出さずに「↑」の長押しで開く（初めの1回だけ吹き出しで案内）。
+			     投稿できないあいだも長押しでメニューを開けるよう、disabled ではなく aria-disabled にして、押しても投稿しない -->
 			<div :class="$style.submit">
-				<button v-click-anime class="_button" :class="$style.submitButton" :disabled="!canPost" data-cy-open-post-form-submit @click="post">
+				<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submitButton" :aria-disabled="!canPost && !postDelay.active.value" :aria-label="postDelay.active.value ? i18n.ts._hata._postDelay.sendNow : submitText" :title="postDelay.active.value ? i18n.ts._hata._postDelay.sendNow : menuByLongPress ? `${submitText}（長押しで投稿のメニュー）` : submitText" data-cy-open-post-form-submit @pointerdown="submitLongPress.onPointerDown" @pointermove="submitLongPress.onPointerMove" @pointerup="submitLongPress.onPointerUp" @pointercancel="submitLongPress.onPointerCancel" @contextmenu="onSubmitContextMenu" @click="onSubmitClick">
 					<div :class="$style.submitInner">
-						<MkHataPostSubmitVisual :state="submitMotionState" :idleText="submitText" :idleIcon="submitIcon" :countdownSeconds="postDelay.remainingSeconds.value"/>
+						<MkHataPostSubmitVisual :state="submitMotionState" :idleText="submitText" :idleIcon="submitIcon" :countdownSeconds="postDelay.remainingSeconds.value" iconOnly :cat="submitCat"/>
 					</div>
 				</button>
-				<button v-click-anime class="_button" style="margin-left: 2px;" :class="$style.submitButton" @click="showPostMenu">
-					<div :class="$style.submitInnerMenu">
-						<i class="ti ti-caret-down-filled"></i>
-					</div>
-				</button>
+				<!-- 旗鯖fork(2026-11-20 利用者の指示): 数えているあいだだけ、右に取り消しの ✕ を出す -->
+				<Transition :name="prefer.s.animation ? 'hata-submit-cancel' : ''"><button v-if="postDelay.active.value" type="button" class="_button" :class="$style.submitCancel" :title="i18n.ts._hata._postDelay.cancel" :aria-label="i18n.ts._hata._postDelay.cancel" data-hata-post-delay-cancel @click="postDelay.cancel()"><i class="ti ti-x" aria-hidden="true"></i></button></Transition>
+				<MkHataPostLongPressTip v-if="menuByLongPress && !postLongPressTipSeen" :anchor="submitButtonEl" @dismiss="markPostLongPressTipSeen"/>
+				<!-- 旗鯖fork(2026-11-20 利用者の指示): ▼（投稿のメニュー）は「…」の中にまとめて消した -->
 			</div>
 		</div>
 	</header>
@@ -157,6 +158,7 @@ import { host, url } from '@@/js/config.js';
 import { unique } from '@@/js/array.js';
 import MkUploaderItems from './MkUploaderItems.vue';
 import { createPostFormRecipients } from './post-form-recipients.js';
+import { createVisibilityCopySession, isPostFormShown, isVisibilityCopyRequest } from '@/utility/note-visibility-copy.js';
 import type { ShallowRef } from 'vue';
 import type { PostFormProps } from '@/types/post-form.js';
 import type { MenuItem } from '@/types/menu.js';
@@ -173,8 +175,10 @@ import * as os from '@/os.js';
 import MkEventEditor from '@/components/MkEventEditor.vue';
 import MkScheduledNoteDelete from '@/components/MkScheduledNoteDelete.vue';
 import MkNoteSimple from '@/components/MkNoteSimple.vue';
-import MkHataPostDelayStatus from '@/components/MkHataPostDelayStatus.vue';
 import MkHataPostSubmitVisual from '@/components/MkHataPostSubmitVisual.vue';
+import MkHataPostLongPressTip from '@/components/MkHataPostLongPressTip.vue';
+import { markPostLongPressTipSeen, postLongPressTipSeen, postMenuByLongPress, usePostLongPress } from '@/utility/hata-post-submit.js';
+import { hataPostErrorDialog } from '@/utility/hata-post-error.js';
 import type { HataPostSubmitState } from '@/components/MkHataPostSubmitVisual.vue';
 import { playHataIconMotion } from '@/utility/hata-icon-motion.js';
 import { extractMentions } from '@/utility/extract-mentions.js';
@@ -218,14 +222,15 @@ const props = withDefaults(defineProps<PostFormProps & {
 	autofocus?: boolean;
 	freezeAfterPosted?: boolean;
 	mock?: boolean;
-	postDelayStatusTarget?: HTMLElement | null;
+	// 旗鯖fork(2026-11-26): タイムラインの固定投稿欄が「公開範囲のコピー」を受け取る（表示中のときだけ）
+	acceptVisibilityCopy?: boolean;
 }>(), {
 	initialVisibleUsers: () => [],
 	autofocus: true,
 	mock: false,
+	acceptVisibilityCopy: false,
 	initialLocalOnly: undefined,
 	restoreDraft: true,
-	postDelayStatusTarget: null,
 });
 
 provide(DI.mock, props.mock);
@@ -239,6 +244,7 @@ const emit = defineEmits<{
 	(ev: 'fileChangeSensitive', fileId: string, to: boolean): void;
 }>();
 
+const rootEl = useTemplateRef('rootEl');
 const textareaEl = useTemplateRef('textareaEl');
 const cwInputEl = useTemplateRef('cwInputEl');
 const hashtagsInputEl = useTemplateRef('hashtagsInputEl');
@@ -273,6 +279,9 @@ const localOnly = ref(props.initialLocalOnly ?? (prefer.s.rememberNoteVisibility
 const visibility = ref(props.initialVisibility ?? (prefer.s.rememberNoteVisibility ? store.s.visibility : prefer.s.defaultNoteVisibility));
 const visibleRecipients = createPostFormRecipients(userIds => misskeyApi('users/show', { userIds }));
 const visibleUsers = visibleRecipients.users;
+// 旗鯖fork(2026-11-26): 「公開範囲のコピー」で当てた公開範囲を、1回投稿したら写す前へ戻す（埋め込みの投稿欄）
+// プロップの visibilityCopy（要求の印）と名前がぶつからないよう Session を付ける
+const visibilityCopySession = createVisibilityCopySession({ visibility, localOnly });
 
 // 旗鯖fork: 投稿範囲に応じて投稿フォームの枠色を変える(アクセシビリティ)。レイアウトに影響しないよう inset box-shadow で枠を描く。
 const visibilityBorderStyle = computed(() => {
@@ -333,6 +342,8 @@ const uploader = useUploader({
 });
 
 onUnmounted(() => {
+	releaseVisibilityCopyInterceptor?.();
+	releaseVisibilityCopyInterceptor = null;
 	visibleRecipients.dispose();
 	postDelay.dispose();
 	uploader.dispose();
@@ -398,8 +409,32 @@ const submitText = computed((): string => {
 });
 
 const submitIcon = computed((): string => {
-	return posted.value ? 'ti ti-check' : scheduledAt.value != null ? 'ti ti-calendar-time' : saveToDraft.value ? 'ti ti-pencil-minus' : replyTargetNote.value ? 'ti ti-arrow-back-up' : renoteTargetNote.value ? 'ti ti-quote' : props.updateMode ? 'ti ti-pencil' : prefer.s.renameTheButtonInPostFormToNya ? 'ti ti-paw-filled' : 'ti ti-send';
+	// 旗鯖fork(2026-11-19 利用者の指示): 投稿は「↑」（返信・引用・編集も）。下書き・予約だけはその印。送ったら ✔
+	return posted.value ? 'ti ti-check' : scheduledAt.value != null ? 'ti ti-calendar-time' : saveToDraft.value ? 'ti ti-pencil-minus' : 'ti ti-arrow-up';
 });
+
+// 旗鯖fork(2026-11-19): 投稿ボタンを「にゃん」にする設定のときは、↑の代わりにネコ（送るときはノートを蹴る）
+const submitCat = computed(() => prefer.s.renameTheButtonInPostFormToNya && scheduledAt.value == null && !saveToDraft.value);
+// スマホ・タッチの端末では▼を出さず、↑の長押しで投稿のメニューを開く
+const menuByLongPress = postMenuByLongPress();
+const submitButtonEl = shallowRef<HTMLElement | null>(null);
+const submitLongPress = usePostLongPress(anchor => { if (menuByLongPress) showOtherSettings(anchor); });
+
+function onSubmitClick(ev: MouseEvent) {
+	if (submitLongPress.consumeClick()) return;
+	// 旗鯖fork(2026-11-20 利用者の指示): 数えているあいだに押すと、待たずにすぐ投稿する（取り消しは右の ✕）
+	if (postDelay.active.value) {
+		postDelay.sendNow();
+		return;
+	}
+	if (!canPost.value) return;
+	post(ev);
+}
+
+// 長押しで出るブラウザのメニュー（画像の保存など）は、投稿のメニューと重ならないよう止める
+function onSubmitContextMenu(ev: MouseEvent) {
+	if (menuByLongPress) ev.preventDefault();
+}
 
 const textLength = computed((): number => {
 	return (text.value + imeText.value).length;
@@ -682,6 +717,24 @@ function showVisibilityFlash(value: typeof Misskey.noteVisibilities[number]): vo
 	}, 560);
 }
 
+// 旗鯖fork(2026-11-26): ノートメニューの「公開範囲のコピー」を、表示中の固定投稿欄で受け取る。
+// 返信・引用・チャンネルの投稿欄や隠れている投稿欄は受け取らず、標準の投稿フォームに任せる。宛先は写さない
+function interceptVisibilityCopy(request: PostFormProps): boolean {
+	if (!isVisibilityCopyRequest(request)) return false;
+	if (!props.fixed || !props.acceptVisibilityCopy || props.mock || props.updateMode) return false;
+	if (targetChannel.value || replyTargetNote.value || renoteTargetNote.value) return false;
+	// 送信内容はカウントダウンの前に固まる。ここで当てると写した公開範囲が使われずに戻されて消えるので、投稿フォームに任せる
+	if (postDelay.active.value) return false;
+	if (!isPostFormShown(rootEl.value)) return false;
+	const changed = visibility.value !== request.initialVisibility;
+	visibilityCopySession.apply(request);
+	if (changed) showVisibilityFlash(request.initialVisibility);
+	focus();
+	return true;
+}
+
+let releaseVisibilityCopyInterceptor: (() => void) | null = null;
+
 async function toggleLocalOnly() {
 	if (targetChannel.value) {
 		visibility.value = 'public';
@@ -758,7 +811,8 @@ async function configureAutoRenote() {
 	if (result) autoRenote.value = result;
 }
 
-function showOtherSettings() {
+// 旗鯖fork(2026-11-20 利用者の指示): ▼にあった「下書きへ保存」「右クリックを禁止」もここにまとめる。スマホの↑の長押しは、このメニューを↑から開く（anchor）
+function showOtherSettings(anchor?: HTMLElement) {
 	let reactionAcceptanceIcon = 'ti ti-icons';
 
 	if (reactionAcceptance.value === 'likeOnly') {
@@ -802,6 +856,17 @@ function showOtherSettings() {
 		action: () => {
 			toggleScheduledNoteDelete();
 		},
+	}, ...($i.policies.noteDraftLimit > 0 ? [{
+		type: 'switch' as const,
+		text: i18n.ts._drafts.saveToDraft,
+		icon: 'ti ti-pencil-minus',
+		ref: saveToDraft,
+	}] : []), {
+		type: 'switch',
+		text: i18n.ts.disableRightClick,
+		icon: 'ti ti-mouse-off',
+		ref: disableRightClick,
+		disabled: files.value.length < 1,
 	}, { type: 'divider' }, {
 		icon: 'ti ti-help-circle',
 		text: i18n.ts._mfc.cheatSheet,
@@ -838,7 +903,7 @@ function showOtherSettings() {
 		},
 	}] satisfies MenuItem[];
 
-	os.popupMenu(menuItems, otherSettingsButton.value, { motionPreset: 'postform' });
+	os.popupMenu(menuItems, anchor ?? otherSettingsButton.value, { motionPreset: 'postform' });
 }
 //#endregion
 
@@ -1095,9 +1160,12 @@ async function saveServerDraft(options: {
 		scheduledDelete: scheduledNoteDelete.value,
 		deliveryTargets: deliveryTargets.value,
 	}).then(() => {
-		if (scheduledAt.value != null && options.isActuallyScheduled === true) os.toast(i18n.ts.createSchedulePost, 'scheduled');
+		const scheduled = scheduledAt.value != null && options.isActuallyScheduled === true;
+		if (scheduled) os.toast(i18n.ts.createSchedulePost, 'scheduled');
 		else os.toast(i18n.ts.noteDrafted, 'drafted');
 		clear();
+		// 旗鯖fork(2026-11-26): 予約投稿は「投稿」として、写す前の公開範囲へ戻す。下書き保存では戻さない
+		if (scheduled) visibilityCopySession.restoreAfterPost();
 		emit('posted');
 	});
 }
@@ -1298,7 +1366,7 @@ async function post(ev?: MouseEvent) {
 		}
 	}
 
-	// 旗鯖fork(ベータ): 警告・添付アップロード・プラグイン処理を終えた後、notes/create の直前でだけ待つ。
+	// 旗鯖fork: 警告・添付アップロード・プラグイン処理を終えた後、notes/create の直前でだけ待つ。
 	// 編集・予約・下書きは対象外。待機中はサーバーや連合へ予約状態を送らない。
 	if (postSendDelayEnabled.value && !props.updateMode) {
 		submitMotionState.value = 'countdown';
@@ -1337,6 +1405,8 @@ async function post(ev?: MouseEvent) {
 			posted.value = false;
 			submitMotionState.value = 'idle';
 		}
+		// 旗鯖fork(2026-11-26): 「公開範囲のコピー」で当てた公開範囲は、1回投稿したら写す前へ戻す（編集の更新は投稿ではない）
+		if (!props.updateMode) visibilityCopySession.restoreAfterPost();
 
 		if (createdNote) {
 			globalEvents.emit('notePosted', createdNote);
@@ -1411,9 +1481,13 @@ async function post(ev?: MouseEvent) {
 		await waitForSubmitMotion(980);
 		posting.value = false;
 		submitMotionState.value = 'idle';
+		// 旗鯖fork(2026-11-19 利用者の指示): 英語の文＋UUID をやめ、見出し・本文・小さくエラーコード（hata-post-error.ts）
+		const dialog = hataPostErrorDialog(err);
 		os.alert({
 			type: 'error',
-			text: `${err.message}\n${(err as any).id}`,
+			title: dialog.title || undefined,
+			text: dialog.text,
+			caption: dialog.caption,
 		});
 	});
 	if (textareaEl.value) textareaEl.value.style.height = '140px';
@@ -1658,28 +1732,6 @@ function cancelScheduleDelete() {
 	scheduledNoteDelete.value = null;
 }
 
-function showPostMenu(ev: MouseEvent) {
-	const menuItems: MenuItem[] = [];
-
-	if ($i.policies.noteDraftLimit > 0) {
-		menuItems.push({
-			type: 'switch',
-			text: i18n.ts._drafts.saveToDraft,
-			icon: 'ti ti-pencil-minus',
-			ref: saveToDraft,
-		});
-	}
-
-	menuItems.push({ type: 'divider' }, {
-		type: 'switch',
-		text: i18n.ts.disableRightClick,
-		icon: 'ti ti-mouse-off',
-		ref: disableRightClick,
-		disabled: files.value.length < 1,
-	});
-
-	os.popupMenu(menuItems, ev.currentTarget ?? ev.target, { motionPreset: 'postform' });
-}
 
 function toggleDeliveryTargets() {
 	if (deliveryTargets.value) {
@@ -1699,6 +1751,11 @@ onMounted(() => {
 		nextTick(() => {
 			focus();
 		});
+	}
+
+	// 旗鯖fork(2026-11-26): タイムラインの固定投稿欄だけが「公開範囲のコピー」を受け取る
+	if (props.fixed && props.acceptVisibilityCopy && !props.mock) {
+		releaseVisibilityCopyInterceptor = os.registerPostFormInterceptor(interceptVisibilityCopy);
 	}
 
 	// TODO: detach when unmount
@@ -1734,6 +1791,11 @@ onMounted(() => {
 				autoRenote.value = parseAutoRenoteOptions(draft.data.autoRenote);
 				scheduledNoteDelete.value = draft.data.scheduledNoteDelete ?? null;
 				deliveryTargets.value = normalizeDeliveryTargets(draft.data.deliveryTargets);
+				// 旗鯖fork(2026-11-26): 「公開範囲のコピー」で開いたときは、書きかけの下書きの公開範囲より写した公開範囲を優先する
+				if (props.visibilityCopy && props.initialVisibility) {
+					visibility.value = props.initialVisibility;
+					localOnly.value = props.initialLocalOnly ?? false;
+				}
 			}
 		}
 
@@ -1822,63 +1884,50 @@ defineExpose({
 	}
 }
 
-.postDelayActive > :not(.postDelayStatus) {
+// 旗鯖fork(2026-11-20 利用者の指示): 数えているあいだはフォームを触れないようにし、投稿ボタン（押すとすぐ投稿）と取り消しの ✕ だけを押せるようにする
+.postDelayActive > * {
 	pointer-events: none;
 }
 
-.postDelayStatus {
-	position: absolute;
-	left: 50%;
-	bottom: 10px;
-	z-index: 1100;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	width: min(330px, calc(100% - 20px));
-	max-width: calc(100% - 20px);
-	min-width: 0;
-	padding: 7px 8px 7px 12px;
-	border: 1px solid color-mix(in srgb, var(--MI_THEME-accent) 45%, var(--MI_THEME-divider));
-	border-radius: 999px;
-	background: color-mix(in srgb, var(--MI_THEME-panel) 94%, transparent);
-	box-shadow: 0 6px 24px color-mix(in srgb, var(--MI_THEME-shadow) 32%, transparent);
-	box-sizing: border-box;
-	overflow: hidden;
-	white-space: nowrap;
-	backdrop-filter: blur(10px);
-	--hata-delay-base-transform: translateX(-50%);
-	transform: var(--hata-delay-base-transform);
+.postDelayActive .submit {
+	pointer-events: auto;
 }
 
-.postDelayStatusExternal {
-	position: relative;
-	left: auto;
-	bottom: auto;
-	z-index: 1;
-	width: min(330px, 100%);
-	max-width: 100%;
-	--hata-delay-base-transform: none;
+.submitCancel {
+	display: grid;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	place-items: center;
+	border-radius: 999px;
+	color: var(--MI_THEME-fg);
+	background: color-mix(in srgb, var(--MI_THEME-fg) 9%, transparent);
+	font-size: 16px;
+	overflow: hidden;
+
+	&:hover {
+		background: color-mix(in srgb, var(--MI_THEME-fg) 15%, transparent);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--MI_THEME-focus);
+		outline-offset: 2px;
+	}
+}
+
+:global(.hata-submit-cancel-enter-active), :global(.hata-submit-cancel-leave-active) {
+	transition: width 220ms cubic-bezier(.16, 1, .3, 1), margin 220ms cubic-bezier(.16, 1, .3, 1), opacity 160ms ease, transform 220ms cubic-bezier(.16, 1, .3, 1);
+}
+
+:global(.hata-submit-cancel-enter-from), :global(.hata-submit-cancel-leave-to) {
+	width: 0;
+	margin-left: -6px;
+	opacity: 0;
+	transform: scale(.5);
 }
 
 .visibilityFlash{display:grid;position:absolute;left:50%;top:50%;z-index:1110;width:58px;height:58px;place-items:center;border:1px solid color-mix(in srgb,var(--MI_THEME-accent) 42%,var(--MI_THEME-divider));border-radius:18px;background:color-mix(in srgb,var(--MI_THEME-panel) 88%,transparent);color:var(--MI_THEME-accent);box-shadow:0 14px 38px color-mix(in srgb,var(--MI_THEME-shadow) 24%,transparent);backdrop-filter:blur(12px);pointer-events:none;transform:translate(-50%,-50%);font-size:30px}
 :global(.hata-visibility-flash-enter-active){transition:opacity .18s ease-out,transform .24s cubic-bezier(.16,1,.3,1)}:global(.hata-visibility-flash-leave-active){transition:opacity .22s ease-in,transform .24s cubic-bezier(.4,0,1,1)}:global(.hata-visibility-flash-enter-from){opacity:0;transform:translate(-50%,-44%) scale(.82)}:global(.hata-visibility-flash-leave-to){opacity:0;transform:translate(-50%,-56%) scale(.96)}
-
-.postDelayAction,
-.postDelayActionPrimary {
-	padding: 5px 9px;
-	border-radius: 999px;
-	font-weight: 700;
-}
-
-.postDelayAction {
-	color: var(--MI_THEME-fg);
-	background: color-mix(in srgb, var(--MI_THEME-fg) 8%, transparent);
-}
-
-.postDelayActionPrimary {
-	color: var(--MI_THEME-fgOnAccent);
-	background: var(--MI_THEME-accent);
-}
 
 //#region header
 .header {
@@ -1931,7 +1980,10 @@ defineExpose({
 }
 
 .submit {
+	position: relative;
 	display: flex;
+	// 旗鯖fork(2026-11-19): 投稿のメニュー（▼）は「↑」から離して置く
+	gap: 6px;
 	margin: 12px 12px 12px 6px;
 	vertical-align: bottom;
 }
@@ -1946,22 +1998,23 @@ defineExpose({
 		}
 	}
 
-	&:disabled {
+	&:disabled, &[aria-disabled='true'] {
 		opacity: 0.7;
+		cursor: default;
 	}
 
 	&.posting {
 		cursor: wait;
 	}
 
-	&:not(:disabled):hover {
+	&:not(:disabled):not([aria-disabled='true']):hover {
 		> .submitInner, .submitInnerMenu {
 			// background: linear-gradient(90deg, hsl(from var(--MI_THEME-accent) h s calc(l + 5)), hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
 			background: light-dark(var(--MI_THEME-buttonGradateB), var(--MI_THEME-buttonGradateA))
 		}
 	}
 
-	&:not(:disabled):active {
+	&:not(:disabled):not([aria-disabled='true']):active {
 		> .submitInner, .submitInnerMenu {
 			// background: linear-gradient(90deg, hsl(from var(--MI_THEME-accent) h s calc(l + 5)), hsl(from var(--MI_THEME-accent) h s calc(l + 5)));
 			background: light-dark(var(--MI_THEME-buttonGradateB), var(--MI_THEME-buttonGradateA))
@@ -1987,8 +2040,8 @@ defineExpose({
 	padding: 0 8px;
 	line-height: 1;
 	font-weight: bold;
-	border-radius: 6px 0 0 6px;
-	min-width: 90px;
+	border-radius: 999px;
+	min-width: 44px;
 	box-sizing: border-box;
 	color: var(--MI_THEME-fgOnAccent);
 	// background: linear-gradient(90deg, var(--MI_THEME-buttonGradateA), var(--MI_THEME-buttonGradateB));
@@ -1996,13 +2049,16 @@ defineExpose({
 }
 
 .submitInner {
-	width: 90px;
-	min-width: 90px;
+	// 旗鯖fork(2026-11-19): 「↑」だけの丸いボタン（数字の待ち時間・送っている表示も同じ幅に収まる）
+	width: 52px;
+	min-width: 52px;
+	font-size: 18px;
 }
 
 .submitInnerMenu {
-	padding: 0 5px;
-	border-radius: 0 6px 6px 0;
+	width: 34px;
+	padding: 0;
+	border-radius: 999px;
 	min-width: 0;
 }
 

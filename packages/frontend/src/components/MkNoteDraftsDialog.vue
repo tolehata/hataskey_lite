@@ -66,7 +66,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<div v-if="draft.reply" class="_nowrap">
 											<i class="ti ti-arrow-back-up"></i> <I18n :src="i18n.ts._drafts.replyTo" tag="span">
 												<template #user>
-													<Mfm v-if="draft.reply.user.name != null" :text="draft.reply.user.name" :plain="true" :nowrap="true"/>
+													<Mfm v-if="draft.reply.user.name != null" :text="draft.reply.user.name" :author="draft.reply.user" :emojiUrls="draft.reply.user.emojis" :plain="true" :nowrap="true"/>
 													<MkAcct v-else :user="draft.reply.user"/>
 												</template>
 											</I18n>
@@ -81,7 +81,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 										<div v-if="draft.renote && draft.text != null" class="_nowrap">
 											<i class="ti ti-quote"></i> <I18n :src="i18n.ts._drafts.quoteOf" tag="span">
 												<template #user>
-													<Mfm v-if="draft.renote.user.name != null" :text="draft.renote.user.name" :plain="true" :nowrap="true"/>
+													<Mfm v-if="draft.renote.user.name != null" :text="draft.renote.user.name" :author="draft.renote.user" :emojiUrls="draft.renote.user.emojis" :plain="true" :nowrap="true"/>
 													<MkAcct v-else :user="draft.renote.user"/>
 												</template>
 											</I18n>

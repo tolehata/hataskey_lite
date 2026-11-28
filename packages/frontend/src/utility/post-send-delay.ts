@@ -32,6 +32,20 @@ export function setPostSendDelaySeconds(value: unknown): void {
 	miLocalStorage.setItem('hataPostDelaySeconds', String(normalized));
 }
 
+// 旗鯖fork(2026-11-20 利用者の指示): 設定画面では「しない・3秒・5秒・10秒」の1つの選択肢で選ぶ（0 = しない）
+export type PostSendDelayChoice = 0 | typeof POST_SEND_DELAY_PRESETS[number];
+export const postSendDelayChoice = computed<PostSendDelayChoice>(() => postSendDelayEnabled.value ? postSendDelaySeconds.value as PostSendDelayChoice : 0);
+
+export function setPostSendDelayChoice(value: unknown): void {
+	const seconds = Number(value);
+	if (!Number.isFinite(seconds) || seconds <= 0) {
+		setPostSendDelayEnabled(false);
+		return;
+	}
+	setPostSendDelaySeconds(seconds);
+	setPostSendDelayEnabled(true);
+}
+
 export type PostSendDelayController = ReturnType<typeof createPostSendDelayController>;
 export type PostSendDelayExitMode = 'complete' | 'cancel';
 

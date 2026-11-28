@@ -28,6 +28,25 @@ describe('post send delay', () => {
 		expect(delay.postSendDelaySeconds.value).toBe(5);
 	});
 
+	// 2026-11-20: 設定画面は「しない・3秒・5秒・10秒」の1つの選択肢
+	test('設定の選択肢は 0 でオフ、秒数を選ぶとオンにしてその秒数を保存する', async () => {
+		const delay = await import('./post-send-delay.js');
+		expect(delay.postSendDelayChoice.value).toBe(0);
+		delay.setPostSendDelayChoice(10);
+		expect(delay.postSendDelayChoice.value).toBe(10);
+		expect(localStorage.getItem('hataPostDelayEnabled')).toBe('true');
+		expect(localStorage.getItem('hataPostDelaySeconds')).toBe('10');
+		delay.setPostSendDelayChoice(3);
+		expect(delay.postSendDelayChoice.value).toBe(3);
+		delay.setPostSendDelayChoice(0);
+		expect(delay.postSendDelayChoice.value).toBe(0);
+		expect(localStorage.getItem('hataPostDelayEnabled')).toBe('false');
+		// オフにしても秒数の保存値は残す
+		expect(localStorage.getItem('hataPostDelaySeconds')).toBe('3');
+		delay.setPostSendDelayChoice('5');
+		expect(delay.postSendDelayChoice.value).toBe(5);
+	});
+
 	test('時間切れで送信へ進み、枠の残量も減る', async () => {
 		const { createPostSendDelayController } = await import('./post-send-delay.js');
 		const controller = createPostSendDelayController();
