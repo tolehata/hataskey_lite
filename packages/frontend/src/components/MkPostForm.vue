@@ -109,6 +109,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<div :class="[$style.textOuter, { [$style.withCw]: useCw }]">
 		<div v-if="targetChannel" :class="$style.colorBar" :style="{ background: targetChannel.color }"></div>
 		<textarea ref="textareaEl" v-model="text" :class="[$style.text]" :disabled="posting || posted" :readonly="textAreaReadOnly" :placeholder="placeholder" data-cy-post-form-text @keydown="onKeydown" @keyup="onKeyup" @paste="onPaste" @compositionupdate="onCompositionUpdate" @compositionend="onCompositionEnd"/>
+		<!-- 旗鯖fork: 言葉から絵文字を提案する（emoji-suggest/DESIGN.md）。PC は言葉の上に吹き出し、スマホ・デッキの細いカラムは帯 -->
+		<MkEmojiWordSuggestHost v-model:text="text" :textarea="textareaEl" placement="bubble" :stripAnchor="rootEl"/>
 		<div v-if="maxTextLength - textLength < 100" :class="['_acrylic', $style.textCount, { [$style.textOver]: textLength > maxTextLength }]">{{ maxTextLength - textLength }}</div>
 	</div>
 	<input v-show="withHashtags" ref="hashtagsInputEl" v-model="hashtags" :class="$style.hashtags" :placeholder="i18n.ts.hashtags" list="hashtags">
@@ -169,6 +171,7 @@ import type { DeliveryTargetEditorModelValue } from '@/components/MkDeliveryTarg
 import { parseMfmCached } from '@/utility/mfm-cache.js';
 import MkNotePreview from '@/components/MkNotePreview.vue';
 import XPostFormAttaches from '@/components/MkPostFormAttaches.vue';
+import MkEmojiWordSuggestHost from '@/components/MkEmojiWordSuggestHost.vue';
 import XTextCounter from '@/components/MkPostForm.TextCounter.vue';
 import MkPollEditor from '@/components/MkPollEditor.vue';
 import * as os from '@/os.js';
