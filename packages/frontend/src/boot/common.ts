@@ -36,7 +36,7 @@ import { initViewportInset } from '@/utility/viewport-inset.js';
 
 export async function common(createVue: () => Promise<App<Element>>) {
 	initViewportInset();
-	console.info(`CherryPick v${version}`);
+	console.info(`Hataskey Lite v${version}`);
 
 	if (_DEV_) {
 		console.warn('Development mode!!!');

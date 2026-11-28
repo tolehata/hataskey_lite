@@ -407,7 +407,7 @@ const preview_blockCode = ref('```\n~ (#i, 100) {\n\t<: ? ((i % 15) = 0) "FizzBu
 const preview_inlineMath = ref('\\(x= \\frac{-b\' \\pm \\sqrt{(b\')^2-ac}}{a}\\)');
 const preview_blockMath = ref('\\(x=0\\\\ y=1\\\\ z=2\\)');
 const preview_quote = ref(`> ${i18n.ts._mfc.dummy}`);
-const preview_search = ref(`${i18n.ts._mfc.dummy} [検索]\n${i18n.ts._mfc.dummy} [검색]\n${i18n.ts._mfc.dummy} [search]`);
+const preview_search = ref(`${i18n.ts._mfc.dummy} [検索]\n${i18n.ts._mfc.dummy} [search]`);
 const preview_jelly = ref('$[jelly 🍮] $[jelly.speed=5s 🍮]');
 const preview_tada = ref('$[tada 🍮] $[tada.speed=5s 🍮]');
 const preview_jump = ref('$[jump 🍮] $[jump.speed=5s 🍮]');
@@ -430,7 +430,7 @@ const preview_scale = ref('$[scale.x=2 🍮]\n$[scale.y=2 🍮]\n\n$[scale.x=2.5
 const preview_fg = ref('$[fg.color=ffbcdc Cherry]$[fg.color=b1d3ff Pick]');
 const preview_bg = ref('$[bg.color=ffbcdc Cherry]$[bg.color=b1d3ff Pick]');
 const preview_plain = ref('<plain>**bold** @mention #hashtag `code` $[x2 🍮]</plain>');
-const preview_ruby = ref('$[ruby CherryPick Misskey]');
+const preview_ruby = ref('$[ruby Hataskey Misskey]');
 
 const headerActions = computed(() => []);
 

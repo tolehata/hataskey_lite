@@ -231,6 +231,8 @@ export class ClientServerService {
 
 		return {
 			instanceName: meta.name ?? 'Hataskey Lite',
+			// 旗鯖fork: サーバー名が未設定かどうか。フロントはこれを見てホスト名に切り替える（og:site_name の属性として渡す）
+			hasInstanceName: !!meta.name,
 			icon: resolveAppIconUrl(meta, 192, this.config.url),
 			appleTouchIcon: resolveAppIconUrl(meta, 512, this.config.url),
 			themeColor: meta.themeColor,
@@ -918,6 +920,8 @@ export class ClientServerService {
 
 			const clip = await this.clipsRepository.findOneBy({
 				id: request.params.clip,
+				// 上流 2026.11.1: 非公開クリップを埋め込みで見せない
+				isPublic: true,
 			});
 
 			if (clip == null) return;
@@ -979,13 +983,28 @@ export class ClientServerService {
 			let sendHeader = true;
 
 			if (request.headers['origin']) {
-				const originURL = new URL(request.headers['origin']);
-				if (originURL.protocol !== 'https:') { // Clear-Site-Data only supports https
+				try {
+					const originURL = new URL(request.headers['origin']);
+					if (originURL.protocol !== 'https:') { // Clear-Site-Data only supports https
+						sendHeader = false;
+					}
+					if (originURL.host !== configUrl.host) {
+						sendHeader = false;
+					}
+				} catch {
+					// `Origin: null` など
 					sendHeader = false;
 				}
-				if (originURL.host !== configUrl.host) {
-					sendHeader = false;
-				}
+			}
+
+			// 上流 2026.11.1: このページがサブリソースとして（画像や fetch など経由で）読み込まれた場合には送出しない
+			const secFetchDest = request.headers['sec-fetch-dest'];
+			if (secFetchDest != null && secFetchDest !== 'document') {
+				sendHeader = false;
+			}
+			const secFetchMode = request.headers['sec-fetch-mode'];
+			if (secFetchMode != null && secFetchMode !== 'navigate') {
+				sendHeader = false;
 			}
 
 			if (sendHeader) {

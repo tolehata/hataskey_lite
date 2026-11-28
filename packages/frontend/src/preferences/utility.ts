@@ -115,14 +115,14 @@ function exportCurrentProfile() {
 	const txtBlob = new Blob([JSON.stringify(p)], { type: 'text/plain' });
 	const dummya = window.document.createElement('a');
 	dummya.href = URL.createObjectURL(txtBlob);
-	dummya.download = `${p.name || p.id}.cherrypickpreferences`;
+	dummya.download = `${p.name || p.id}.hataskeypreferences`;
 	dummya.click();
 }
 
 function importProfile() {
 	const input = window.document.createElement('input');
 	input.type = 'file';
-	input.accept = '.cherrypickpreferences,.misskeypreferences';
+	input.accept = '.hataskeypreferences,.cherrypickpreferences,.misskeypreferences';
 	input.onchange = async () => {
 		if (input.files == null || input.files.length === 0) return;
 

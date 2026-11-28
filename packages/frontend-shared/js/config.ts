@@ -20,7 +20,7 @@ const workerFallbackOrigin = typeof self !== 'undefined' && 'location' in self ?
 const address = new URL(hasWindow
 	? (window.document.querySelector<HTMLMetaElement>('meta[property="instance_url"]')?.content || window.location.href)
 	: workerFallbackOrigin);
-const siteName = hasWindow ? window.document.querySelector<HTMLMetaElement>('meta[property="og:site_name"]')?.content : undefined;
+const siteNameMeta = hasWindow ? window.document.querySelector<HTMLMetaElement>('meta[property="og:site_name"]') : null;
 
 export const host = address.host;
 export const hostname = address.hostname;
@@ -57,7 +57,10 @@ export const lang = resolveClientLang(
 export const version = _VERSION_;
 export const basedMisskeyVersion = _BASEDMISSKEYVERSION_;
 export const gitHash = _GIT_HASH_;
-export const instanceName = (siteName === 'CherryPick' || siteName == null) ? host : siteName;
+// 旗鯖fork: サーバー名が未設定ならホスト名を使う。
+// ⚠️既定の表示名(Hataskey)との文字列比較で判定しないこと。
+//   「Hataskey」という名前のサーバーまで未設定扱いになる。base.pug が付ける属性で見分ける。
+export const instanceName = (siteNameMeta == null || siteNameMeta.hasAttribute('data-default-name')) ? host : siteNameMeta.content;
 export const ui = hasWindow ? window.localStorage.getItem('ui') : null;
 export const debug = hasWindow && window.localStorage.getItem('debug') === 'true';
 export const isSafeMode = hasWindow && window.localStorage.getItem('isSafeMode') === 'true';
