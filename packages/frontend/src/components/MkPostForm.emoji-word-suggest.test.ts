@@ -84,6 +84,13 @@ describe('投稿フォームで言葉から絵文字を提案する', () => {
 		}
 	});
 
+	test('帯の基準は本文の入力欄（フォーム全体だとスマホで帯が画面の上へ出る）', () => {
+		for (const file of ['MkPostForm.vue', 'MkPostFormSimple.vue']) {
+			const host = template(file).match(/<MkEmojiWordSuggestHost\b[^>]*\/>/)![0];
+			expect(host, file).toContain(':stripAnchor="null"');
+		}
+	});
+
 	test('useEnterToSend でも選択中の Enter は投稿しない', async () => {
 		// 手本にした onKeydown が投稿フォームにまだあることを確かめる
 		expect(script('MkPostForm.vue')).toMatch(/prefer\.s\.useEnterToSend && !ev\.shiftKey\) \{\s*if \(ev\.key === 'Enter' && canPost\.value\) post\(\);/);

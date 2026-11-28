@@ -137,7 +137,10 @@ const listMaxHeight = computed(() => {
 const rootStyle = computed(() => {
 	const rect = props.anchorRect;
 	if (rect == null) return {};
-	const style: Record<string, string | number> = { ...props.theme, zIndex, bottom: `${window.innerHeight - (rect.top - gap.value)}px` };
+	const style: Record<string, string | number> = { ...props.theme, zIndex };
+	// 基準の上に1段ぶんも入らないときは画面の上端に寄せる（下には出さない。DESIGN.md §8）
+	if (rect.top - gap.value - MIN_LIST - CHROME[props.variant] < TOP_MARGIN) style.top = `${TOP_MARGIN}px`;
+	else style.bottom = `${window.innerHeight - (rect.top - gap.value)}px`;
 	if (props.variant === 'strip') {
 		style.left = `${rect.left + STRIP_INSET}px`;
 		style.width = `${Math.max(0, rect.width - STRIP_INSET * 2)}px`;

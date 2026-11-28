@@ -62,6 +62,13 @@ describe('MkEmojiWordSuggest', () => {
 		expect(roomy.el()!.querySelector<HTMLElement>('[data-list]')!.style.maxHeight).toBe('184px');
 	});
 
+	test('上の空きが1段にも足りないときは画面の上端（6px）に寄せ、下には出さない', () => {
+		// 40 - 8 < 6 + 1段(40) + 枠(14)：基準の上に置くと画面の外へ出る
+		const view = mount({ anchorRect: rect(40) });
+		expect(view.el()!.style.top).toBe('6px');
+		expect(view.el()!.style.bottom).toBe('');
+	});
+
 	test('候補12件は折り返し、横スクロールしない', () => {
 		const many = Array.from({ length: 12 }, (_, i) => ({ name: `n${i}`, word: 'ねこ', length: 2 }));
 		const view = mount({ items: many });
