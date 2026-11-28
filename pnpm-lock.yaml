@@ -443,9 +443,9 @@ importers:
       meilisearch:
         specifier: 0.62.0
         version: 0.62.0
-      mfc-js:
-        specifier: 0.1.0
-        version: 0.1.0
+      mfm-js:
+        specifier: 0.28.0
+        version: 0.28.0
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
@@ -995,9 +995,9 @@ importers:
       mediabunny:
         specifier: 1.65.0
         version: 1.65.0
-      mfc-js:
-        specifier: 0.1.0
-        version: 0.1.0
+      mfm-js:
+        specifier: 0.28.0
+        version: 0.28.0
       misskey-bubble-game:
         specifier: workspace:*
         version: link:../misskey-bubble-game
@@ -1360,9 +1360,9 @@ importers:
       json5:
         specifier: 2.2.3
         version: 2.2.3
-      mfc-js:
-        specifier: 0.1.0
-        version: 0.1.0
+      mfm-js:
+        specifier: 0.28.0
+        version: 0.28.0
       punycode.js:
         specifier: 2.3.1
         version: 2.3.1
@@ -4677,9 +4677,6 @@ packages:
 
   '@twemoji/parser@16.0.0':
     resolution: {integrity: sha512-jmuIjkp3OIaEemwMy3sArBwZSuZkRqmueGwRe2Zk4cFzbUJISFBJSZLDUUBNIgq3c+nY49ideYN2OiII6JUqwA==}
-
-  '@twemoji/parser@17.0.0':
-    resolution: {integrity: sha512-UsFCnivUCUq/UHJhfM3bd3L35VerCi76jYwT5nFNHUnESDKefNav0z2l0jdoFVbcq72n3llr6AQrOlcrStPE1Q==}
 
   '@tybys/wasm-util@0.10.3':
     resolution: {integrity: sha512-F3fo1MYrRJYL3zER0OUOmkutjr1Vp23m7OsSgp7nq4SP6OqX6C/56XFIPAl5bt3zaBRjmW7SGz3u/6LwFpYcOg==}
@@ -8057,8 +8054,8 @@ packages:
     resolution: {integrity: sha512-iclAHeNqNm68zFtnZ0e+1L2yUIdvzNoauKU4WBA3VvH/vPFieF7qfRlwUZU+DA9P9bPXIS90ulxoUoCH23sV2w==}
     engines: {node: '>= 0.6'}
 
-  mfc-js@0.1.0:
-    resolution: {integrity: sha512-ibcX5cJfObLB6fcKHQuX8fbBArZJCzMXTZN5NJ3dkf2UZSy1mEtosPRI61P+4KHEGISyqBQg4lsK1W7LeVRaNQ==}
+  mfm-js@0.28.0:
+    resolution: {integrity: sha512-Ym54M3C1F5rqsqawi8BYEc/uCcbAlewSLiwLmJgB0Eow6QPJxm8I+pGjtRqJXf+BqoFyDFchr+dtFwesS22NHw==}
 
   micromark-core-commonmark@2.0.0:
     resolution: {integrity: sha512-jThOz/pVmAYUtkroV3D5c1osFXAMv9e0ypGDOIZuCeAe91/sD6BoE2Sjzt30yuXtwOYUmySOhMas/PVyh02itA==}
@@ -13825,8 +13822,6 @@ snapshots:
 
   '@twemoji/parser@16.0.0': {}
 
-  '@twemoji/parser@17.0.0': {}
-
   '@tybys/wasm-util@0.10.3':
     dependencies:
       tslib: 2.8.1
@@ -18190,9 +18185,9 @@ snapshots:
 
   methods@1.1.2: {}
 
-  mfc-js@0.1.0:
+  mfm-js@0.28.0:
     dependencies:
-      '@twemoji/parser': 17.0.0
+      '@misskey-dev/emoji-data': 17.0.3
 
   micromark-core-commonmark@2.0.0:
     dependencies:
