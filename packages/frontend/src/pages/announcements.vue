@@ -17,9 +17,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 	<!-- 旗鯖fork: 種類フィルターのピル (2段目)。メンテナンスはフィルターに関わらず常に表示。 -->
 	<div :class="[$style.htkPillTabs, $style.htkPillTabsSub]">
 		<div :class="$style.htkPillTabsInner">
-			<button v-for="f in typeFilters" :key="f.key" :class="[$style.htkPillTab, $style.htkPillTabSm, { [$style.htkPillTabActive]: typeFilter === f.key }]" @click="typeFilter = f.key">
-				<i v-if="f.icon" :class="f.icon"></i>
-				<span>{{ f.label }}</span>
+			<button v-for="f in typeFilters" :key="f.key" :aria-label="f.label" :title="f.label" :aria-pressed="typeFilter === f.key" :class="[$style.htkPillTab, $style.htkPillTabSm, { [$style.htkPillTabActive]: typeFilter === f.key }]" @click="typeFilter = f.key">
+				<i v-if="f.icon" :class="f.icon" aria-hidden="true"></i>
 			</button>
 		</div>
 	</div>
@@ -35,8 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<!-- 0. ピン留め (旗鯖独自、最上位) -->
 					<template v-if="pinnedItems(items).length > 0">
 						<div :class="$style.sectionHeader">
-							<i class="ti ti-pin" :class="$style.sectionIconPinned"/>
-							<span :class="$style.sectionTitlePinned">{{ i18n.ts._announcement.pinned }}</span>
+							<i class="ti ti-pin" :class="$style.sectionIconPinned" role="img" :aria-label="i18n.ts._announcement.pinned" :title="i18n.ts._announcement.pinned"/>
 							<span :class="$style.sectionCount">{{ pinnedItems(items).length }}</span>
 						</div>
 						<section v-for="(announcement, index) in pinnedItems(items)" :key="announcement.id" class="_panel" :class="[$style.announcement, $style.pinnedAnnouncement]">
@@ -90,8 +88,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<!-- 1. メンテナンス情報(赤字でトップ、ピン留め除く) -->
 					<template v-if="maintenanceItems(items).length > 0">
 						<div :class="$style.sectionHeader">
-							<i class="ti ti-tool" :class="$style.sectionIconMaintenance"/>
-							<span :class="$style.sectionTitleMaintenance">{{ i18n.ts.maintenance }}</span>
+							<i class="ti ti-tool" :class="$style.sectionIconMaintenance" role="img" :aria-label="i18n.ts.maintenance" :title="i18n.ts.maintenance"/>
 						</div>
 						<section v-for="announcement in maintenanceItems(items)" :key="announcement.id" class="_panel" :class="[$style.announcement, $style.maintenanceAnnouncement]">
 							<button type="button" :class="$style.pinToggleBtn" :aria-label="i18n.ts._announcement.pin" @click="togglePin(announcement.id)">
@@ -170,8 +167,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template v-for="cat in categoriesInOrder" :key="cat.key">
 						<template v-if="categorize(items, cat.key, true).length > 0">
 							<div :class="$style.sectionHeader">
-								<i :class="[cat.iconClass, $style.sectionIcon]" :style="cat.iconStyle"/>
-								<span :class="$style.sectionTitle">{{ cat.label }}</span>
+								<i :class="[cat.iconClass, $style.sectionIcon]" :style="cat.iconStyle" role="img" :aria-label="cat.label" :title="cat.label"/>
 								<span :class="$style.sectionCount">{{ categorize(items, cat.key, true).length }}</span>
 							</div>
 							<section v-for="announcement in categorize(items, cat.key, true)" :key="announcement.id" class="_panel" :class="$style.announcement">
@@ -216,8 +212,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<template v-for="cat in categoriesInOrder" :key="cat.key">
 						<template v-if="categorize(items, cat.key, false).length > 0">
 							<div :class="$style.sectionHeader">
-								<i :class="[cat.iconClass, $style.sectionIcon]" :style="cat.iconStyle"/>
-								<span :class="$style.sectionTitle">{{ cat.label }}</span>
+								<i :class="[cat.iconClass, $style.sectionIcon]" :style="cat.iconStyle" role="img" :aria-label="cat.label" :title="cat.label"/>
 								<span :class="$style.sectionCount">{{ categorize(items, cat.key, false).length }}</span>
 							</div>
 							<section v-for="announcement in categorize(items, cat.key, false)" :key="announcement.id" class="_panel" :class="$style.announcement">

@@ -116,13 +116,11 @@ function noteDblClick(ev: MouseEvent) {
 	border-radius: 8px;
 	position: sticky !important;
 	top: calc(16px + var(--MI-stickyTop, 0px));
-	left: 0;
 	background: var(--MI_THEME-panel);
 
 	&.useSticky {
 		position: sticky !important;
 		top: calc(16px + var(--MI-stickyTop, 0px));
-		left: 0;
 	}
 }
 
