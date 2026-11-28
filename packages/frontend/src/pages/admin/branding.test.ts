@@ -26,7 +26,7 @@ describe('統一されたログイン入口の設定', () => {
 		const branding = readFileSync(resolve(process.cwd(), 'src/pages/admin/branding.vue'), 'utf8');
 		expect(branding).toContain('showTimelineForVisitor');
 		expect(branding).toContain('showActivitiesForVisitor');
-		expect(readFileSync(resolve(process.cwd(), 'src/pages/welcome.vue'), 'utf8')).toContain('welcome.entrance.hataskey.vue');
+		expect(readFileSync(resolve(process.cwd(), 'src/pages/welcome.vue'), 'utf8')).toContain('./welcome-peek/WelcomePeek.vue');
 	});
 
 	test('翻訳された設定名も撤去し、登録モード案内を3言語で保持する', () => {

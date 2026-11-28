@@ -15,7 +15,7 @@ import { computed, ref } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import { instanceName } from '@@/js/config.js';
 import XSetup from './welcome.setup.vue';
-import XEntranceHataskey from './welcome.entrance.hataskey.vue';
+import XEntranceHataskey from './welcome-peek/WelcomePeek.vue';
 import { definePage } from '@/page.js';
 import { fetchInstance, instance as cachedInstance } from '@/instance.js';
 

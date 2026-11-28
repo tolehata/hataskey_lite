@@ -43,6 +43,7 @@ export function normalizeWelcomeNotes(values: unknown, base = instanceUrl): Welc
 		// The preview is always anonymous, including when opened by a signed-in
 		// visitor. No channel, targeted, hidden or remote note enters these feeds.
 		if (!note || !user || note.visibility !== 'public' || note.isHidden || user.host !== null || note.channelId != null || note.channel != null || note.hasDeliveryTargets || (Array.isArray(note.visibleUserIds) && note.visibleUserIds.length) || typeof note.id !== 'string' || !/^[a-zA-Z0-9]+$/.test(note.id) || seen.has(note.id) || typeof user.username !== 'string') return [];
+		if (note.isDeleted || note.deletedAt != null || user.isDeleted || user.isSuspended || user.requireSigninToViewContents) return [];
 		const rawFiles = Array.isArray(note.files) ? note.files : [];
 		if (!note.text && !rawFiles.length && note.renoteId) return [];
 		seen.add(note.id);

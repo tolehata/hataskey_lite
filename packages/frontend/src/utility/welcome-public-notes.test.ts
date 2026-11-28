@@ -26,6 +26,8 @@ describe('welcome public notes', () => {
 			{ visibility: 'home' }, { visibility: 'followers' }, { visibility: 'specified' },
 			{ isHidden: true }, { channelId: 'privatechannel' }, { channel: { id: 'channel1' } },
 			{ hasDeliveryTargets: true }, { visibleUserIds: ['user1'] },
+			{ isDeleted: true }, { deletedAt: '2026-09-15T01:00:00Z' },
+			...[{ isDeleted: true }, { isSuspended: true }, { requireSigninToViewContents: true }].map(fields => ({ user: { id: 'user1', username: 'visitor', host: null, ...fields } })),
 			{ user: { username: 'remote', host: 'remote.test' } }, { text: null, renoteId: 'original' },
 		].map((fields, i) => note(`excluded${i}`, fields)), note()];
 		expect(normalizeWelcomeNotes(rows).map(row => row.id)).toEqual(['note1']);
