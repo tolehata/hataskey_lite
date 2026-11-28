@@ -669,10 +669,6 @@ export const ROUTE_DEF = [{
 	redirect: $i ? `@${$i.username}` : '/',
 	loginRequired: true,
 }, {
-	path: '/hatask/card-maker',
-	component: page(() => import('@/pages/hata-card-maker.vue')),
-	loginRequired: true,
-}, {
 	path: '/:(*)',
 	component: page(() => import('@/pages/not-found.vue')),
 }] as const satisfies RouteDef[];
