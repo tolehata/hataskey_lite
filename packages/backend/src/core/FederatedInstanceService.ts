@@ -8,6 +8,7 @@ import * as Redis from 'ioredis';
 import type { InstancesRepository } from '@/models/_.js';
 import type { MiInstance } from '@/models/Instance.js';
 import { MemoryKVCache, RedisKVCache } from '@/misc/cache.js';
+import { isDuplicateKeyValueError } from '@/misc/is-duplicate-key-value-error.js';
 import { IdService } from '@/core/IdService.js';
 import { DI } from '@/di-symbols.js';
 import { UtilityService } from '@/core/UtilityService.js';
@@ -53,21 +54,21 @@ export class FederatedInstanceService implements OnApplicationShutdown {
 		const cached = await this.federatedInstanceCache.get(host);
 		if (cached) return cached;
 
-		const index = await this.instancesRepository.findOneBy({ host });
-
-		if (index == null) {
-			const i = await this.instancesRepository.insertOne({
-				id: this.idService.gen(),
-				host,
-				firstRetrievedAt: new Date(),
-			});
-
-			this.federatedInstanceCache.set(host, i);
-			return i;
-		} else {
-			this.federatedInstanceCache.set(host, index);
-			return index;
+		let instance = await this.instancesRepository.findOneBy({ host });
+		if (instance == null) {
+			try {
+				instance = await this.instancesRepository.insertOne({
+					id: this.idService.gen(), host, firstRetrievedAt: new Date(),
+				});
+			} catch (error) {
+				if (!isDuplicateKeyValueError(error)) throw error;
+				// A concurrent first delivery may already have registered this host.
+				instance = await this.instancesRepository.findOneBy({ host });
+				if (instance == null) throw error;
+			}
 		}
+		this.federatedInstanceCache.set(host, instance);
+		return instance;
 	}
 
 	@bindThis
