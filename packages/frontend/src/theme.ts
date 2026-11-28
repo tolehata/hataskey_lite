@@ -57,6 +57,8 @@ export const getBuiltinThemes = () => Promise.all(
 		'l-cherry',
 		'l-sushi',
 		'l-u0',
+		// 旗鯖fork(2026-11-27): Hatask のテーマ「芽吹き」と同じ色（frontend-shared/themes/l-sprout.json5・d-firefly.json5）
+		'l-sprout',
 
 		'd-cherrypick',
 		'd-rosepine',
@@ -77,6 +79,7 @@ export const getBuiltinThemes = () => Promise.all(
 		'd-cherry',
 		'd-ice',
 		'd-u0',
+		'd-firefly',
 	].map(name => import(`@@/themes/${name}.json5`).then(({ default: _default }): Theme => _default)),
 );
 

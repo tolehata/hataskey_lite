@@ -1,0 +1,32 @@
+// 旗鯖fork(2026-11-27): Hatask のテーマ「芽吹き」（utility/hata-look.ts の sprout）と同じ色の本体テーマ。
+// 白い面に青のアクセント、黄緑から緑を差し色に。ボタンのグラデーションは青→緑（どちらも白い文字が 4.5:1 以上）。
+{
+	id: '5cb39b6c-c283-48bf-ace4-efa160a0f033',
+
+	name: 'Hataskey Sprout',
+	author: 'hatasaba-project',
+	desc: '芽吹き：黄緑と青の明るいテーマ',
+
+	base: 'light',
+
+	props: {
+		accent: '#1E63C8',
+		bg: '#EEF4F2',
+		fg: '#26343E',
+		fgHighlighted: '#15212B',
+		fgOnAccent: '#FFFFFF',
+		fgOnWhite: '@accent',
+		divider: '#DCE6DE',
+		panel: '#FFFFFF',
+		panelHeaderBg: '@panel',
+		popup: '#FFFFFF',
+		header: ':alpha<0.7<@panel',
+		navBg: '#F7FAF6',
+		link: '@accent',
+		hashtag: '#2A7266',
+		renote: '#3F7D17',
+		buttonGradateB: '#3F7D17',
+		success: '#3F7D17',
+		error: '#C8384F',
+	},
+}

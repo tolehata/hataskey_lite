@@ -1,0 +1,30 @@
+// 旗鯖fork(2026-11-27): Hatask のテーマ「蛍」（utility/hata-look.ts の firefly）と同じ色の本体テーマ。
+// 濃紺の夜に黄緑のアクセント、水色と青を差し色に。ボタンのグラデーションは黄緑→青（どちらも暗い文字が 4.5:1 以上）。
+{
+	id: '278a50c6-1174-444e-a454-b289bad0dd48',
+
+	name: 'Hataskey Firefly',
+	author: 'hatasaba-project',
+	desc: '蛍：濃紺に黄緑が灯る暗いテーマ',
+
+	base: 'dark',
+
+	props: {
+		accent: '#B5E853',
+		bg: '#091322',
+		fg: '#DCE6F5',
+		fgHighlighted: '#EEF4FF',
+		fgOnAccent: '#102006',
+		divider: '#22324B',
+		panel: '#111C2F',
+		popup: '#17253C',
+		header: ':alpha<0.7<@panel',
+		navBg: '#0C1626',
+		link: '#8DB8FF',
+		hashtag: '#7FD6C2',
+		renote: '@accent',
+		buttonGradateB: '#8DB8FF',
+		success: '@accent',
+		error: '#F28C9E',
+	},
+}
