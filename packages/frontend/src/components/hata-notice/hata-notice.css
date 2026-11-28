@@ -1,0 +1,28 @@
+/*
+ * SPDX-FileCopyrightText: Tolehata and hatasaba-project
+ * SPDX-License-Identifier: AGPL-3.0-only
+ */
+
+/* 旗鯖fork(2026-11-26): お知らせの窓のボタンの押し心地（キャンバスの .mk-press と同じ値）。HataNoticeFrame の中だけで使う。 */
+.hn-press {
+	transition: transform .18s cubic-bezier(.2, .75, .2, 1), opacity .25s;
+}
+
+.hn-press:hover {
+	opacity: .92;
+}
+
+.hn-press:active {
+	transform: scale(.96);
+}
+
+.hn-press:focus-visible {
+	outline: 2px solid var(--hl-accent);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.hn-press {
+		transition: none;
+	}
+}

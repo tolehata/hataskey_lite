@@ -34,6 +34,7 @@ import { cleanupStaleUiElements } from '@/utility/ui-cleanup.js';
 import { fetchMutedUsers, refreshMutedUsers } from '@/utility/muted-users.js';
 import { hideMutedReactionsLocal } from '@/utility/hatasaba-device-prefs.js';
 import { enqueueHataDialog } from '@/utility/hata-dialog-queue.js';
+import { startHataPwaSuggest } from '@/utility/hata-pwa-suggest-boot.js';
 import { HATA_WHATS_NEW } from '@/utility/hata-whats-new.js';
 import { acceptNotificationUnreadState } from '@/utility/notification-unread-state.js';
 import { migrateWelcomeBackToast } from '@/utility/welcome-back-toast-migration.js';
@@ -379,6 +380,9 @@ export async function mainBoot() {
 				closed: () => dispose(),
 			});
 		}
+
+		// 旗鯖fork(2026-11-26 キャンバス PwaSuggest*): PWA で開いていない人に、画面が落ち着いてから PWA をすすめる（端末ごとに覚える）
+		startHataPwaSuggest();
 
 		if ('Notification' in window) {
 			// 許可を得ていなかったらリクエスト
