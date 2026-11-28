@@ -7,6 +7,7 @@ import { parse } from '@vue/compiler-sfc';
 import * as ts from 'typescript';
 import { computed, effectScope, ref, watch } from 'vue';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { normalizeTopNavIcons } from '@/utility/timeline-icons.js';
 import { isHataskeyTimelineAllowed } from './hataskey-timeline-availability.js';
 import type { ComputedRef, Ref } from 'vue';
 import { $i } from '@/i.js';
@@ -44,7 +45,7 @@ function setupState<T>(file: string, names: string[], context: Record<string, un
 	}).outputText;
 	const scope = effectScope();
 	scopes.push(scope);
-	return scope.run(() => runInNewContext(code, { ref, computed, watch, isHataskeyTimelineAllowed, ...context })) as T;
+	return scope.run(() => runInNewContext(code, { ref, computed, watch, isHataskeyTimelineAllowed, normalizeTopNavIcons, ...context })) as T;
 }
 
 function normal(saved = 'local') {

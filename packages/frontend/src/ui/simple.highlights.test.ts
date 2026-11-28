@@ -9,6 +9,7 @@ import { compileTemplate, parse } from '@vue/compiler-sfc';
 import * as ts from 'typescript';
 import * as Vue from 'vue';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { normalizeTopNavIcons } from '@/utility/timeline-icons.js';
 import { createTimelineTabGestures } from '@/utility/timeline-tab-gestures.js';
 import { resolveHighlightSource, resolveHighlightTab } from '@/utility/timeline-highlight-tabs.js';
 
@@ -130,7 +131,7 @@ async function mount(manualMotion = false, allowed = (_id: string) => true) {
 		tab, withRenotes: Vue.ref(true), withSensitive: Vue.ref(true), onlyFiles: Vue.ref(false),
 		isPageView: Vue.ref(false), deckActive: Vue.ref(false), isCollectionTimelinePage: Vue.ref(false),
 		contentEl: Vue.ref<HTMLElement | null>(null), topNavStackEl: Vue.ref<HTMLElement | null>(null),
-		newNotesMotionEnabled: Vue.ref(false), isHataskeyTimelineAllowed: allowed,
+		newNotesMotionEnabled: Vue.ref(false), isHataskeyTimelineAllowed: allowed, normalizeTopNavIcons,
 		createTimelineTabGestures, resolveHighlightSource, resolveHighlightTab, tabSwipeEnabled: Vue.ref(true), navbarSearchOpen: Vue.ref(false),
 		simpleDrawerShowing: Vue.ref(false), showOHTL: Vue.ref(false), showOLTL: Vue.ref(false), showCTL: Vue.ref(false),
 		prefer: { r: {

@@ -24,22 +24,7 @@ export function isBasicTimeline(timeline: string | null | undefined): timeline i
 	return basicTimelineTypes.includes(timeline as BasicTimelineType);
 }
 
-export function basicTimelineIconClass(timeline: BasicTimelineType): string {
-	switch (timeline) {
-		case 'home':
-			return 'ti ti-home';
-		case 'local':
-			return 'ti ti-planet';
-		case 'social':
-			return 'ti ti-universe';
-		case 'global':
-			return 'ti ti-world';
-		case 'media':
-			return 'ti ti-photo';
-		case 'bubble':
-			return 'ti ti-droplet';
-	}
-}
+export { basicTimelineIconClass } from '@/utility/timeline-icons.js';
 
 export function isAvailableBasicTimeline(timeline: BasicTimelineType | undefined | null): boolean {
 	switch (timeline) {

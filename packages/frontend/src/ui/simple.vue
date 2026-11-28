@@ -478,6 +478,7 @@ import type { HataSideButton, HataSideGroup, HataSideWidget, HataSideWidgetKind 
 import { globalEvents } from '@/events.js';
 import MkStreamingNotesTimeline from '@/components/MkStreamingNotesTimeline.vue';
 import MkTimelineHighlights from '@/components/MkTimelineHighlights.vue';
+import { normalizeTopNavIcons } from '@/utility/timeline-icons.js';
 import { resolveHighlightSource, resolveHighlightTab } from '@/utility/timeline-highlight-tabs.js';
 import { createTimelineHighlightTabMotion } from '@/utility/timeline-highlight-tab-motion.js';
 import { createTimelineHighlightNavigation } from '@/utility/timeline-highlight-navigation.js';
@@ -914,7 +915,7 @@ let highlightTimelineScroll = 0;
 // visible が無い項目は表示扱い。設定画面・下部ナビ・保存時の正規化と同じ判定にそろえる
 // (Hataskey から移行した保存値で、設定上はオンなのにタブが消える不具合があった)。
 const visibleTopTabs = computed(() => {
-	const saved = (prefer.r['simpleUi.topNav'].value as any[]).filter((t: any) => t.visible !== false && t.id !== 'trending' && t.id !== 'hatady' && isHataskeyTimelineAllowed(t.id));
+	const saved = (normalizeTopNavIcons(prefer.r['simpleUi.topNav'].value) as any[]).filter((t: any) => t.visible !== false && t.id !== 'trending' && t.id !== 'hatady' && isHataskeyTimelineAllowed(t.id));
 	const tabs = [...saved];
 	if (prefer.r['simpleUi.showTrendingTab'].value) tabs.push({ id: 'trending', icon: 'ti ti-flame', label: i18n.ts._timelines.trending, visible: true });
 	return tabs;

@@ -211,6 +211,7 @@ import {
 } from '@/utility/hatasaba-device-prefs.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { HATASABA_BOTTOM_NAV_MAX, mergeMissingNavItems, normalizeBottomNavItems } from '@/utility/hatasaba-navigation.js';
+import { normalizeTopNavIcons } from '@/utility/timeline-icons.js';
 import * as os from '@/os.js';
 import { mainRouter } from '@/router.js';
 import { i18n } from '@/i18n.js';
@@ -339,7 +340,7 @@ function onReplayDeckTutorial() {
 
 // ===== ナビ (旧 Hataskey UI 設定から移設・バッファ保存) =====
 //   現在値を deep clone してバッファに置き、明示保存(下部の「保存」ボタン)まで prefer.commit しない。
-const editedTopNav = ref<any[]>(JSON.parse(JSON.stringify(prefer.s['simpleUi.topNav'] ?? [])));
+const editedTopNav = ref<any[]>(JSON.parse(JSON.stringify(normalizeTopNavIcons(prefer.s['simpleUi.topNav'] ?? []))));
 const editedBottomNav = ref<any[]>(mergeMissingNavItems(
 	normalizeBottomNavItems(JSON.parse(JSON.stringify(prefer.s['simpleUi.bottomNav'] ?? []))),
 	normalizeBottomNavItems(JSON.parse(JSON.stringify(getInitialPrefValue('simpleUi.bottomNav')))),

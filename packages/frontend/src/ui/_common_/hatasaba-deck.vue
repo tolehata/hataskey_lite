@@ -190,6 +190,7 @@ import * as os from '@/os.js';
 import { mainRouter } from '@/router.js';
 import { misskeyApi, misskeyApiGet } from '@/utility/misskey-api.js';
 import { prefer } from '@/preferences.js';
+import { basicTimelineIconClass } from '@/utility/timeline-icons.js';
 import { isHataskeyTimelineAllowed } from '@/utility/hataskey-timeline-availability.js';
 import { playHataIconMotion } from '@/utility/hata-icon-motion.js';
 import { globalEvents } from '@/events.js';
@@ -640,8 +641,8 @@ function setLayout(l: DeckLayout) { commitActiveProfile(p => ({ ...p, layout: l 
 const COLUMN_META: Record<ColumnType, { title: string; icon: string }> = {
 	home: { title: copy.columnHome, icon: 'ti ti-home' },
 	local: { title: copy.columnLocal, icon: 'ti ti-planet' },
-	social: { title: copy.columnSocial, icon: 'ti ti-universe' },
-	global: { title: copy.columnGlobal, icon: 'ti ti-world' },
+	social: { title: copy.columnSocial, icon: basicTimelineIconClass('social') },
+	global: { title: copy.columnGlobal, icon: basicTimelineIconClass('global') },
 	trending: { title: copy.columnTrending, icon: 'ti ti-chart-line' },
 	list: { title: copy.columnList, icon: 'ti ti-list' },
 	antenna: { title: copy.columnAntenna, icon: 'ti ti-antenna' },
@@ -1308,8 +1309,8 @@ function columnTypeMenu(anchor: HTMLElement, onPick: (partial: Partial<DeckTab> 
 	return [
 		{ text: COLUMN_META.home.title, icon: 'ti ti-home', action: () => onPick({ type: 'home' }) },
 		...(isHataskeyTimelineAllowed('local') ? [{ text: COLUMN_META.local.title, icon: 'ti ti-planet', action: () => onPick({ type: 'local' as const }) }] : []),
-		...(isHataskeyTimelineAllowed('social') ? [{ text: COLUMN_META.social.title, icon: 'ti ti-universe', action: () => onPick({ type: 'social' as const }) }] : []),
-		...(isHataskeyTimelineAllowed('global') ? [{ text: COLUMN_META.global.title, icon: 'ti ti-world', action: () => onPick({ type: 'global' as const }) }] : []),
+		...(isHataskeyTimelineAllowed('social') ? [{ text: COLUMN_META.social.title, icon: COLUMN_META.social.icon, action: () => onPick({ type: 'social' as const }) }] : []),
+		...(isHataskeyTimelineAllowed('global') ? [{ text: COLUMN_META.global.title, icon: COLUMN_META.global.icon, action: () => onPick({ type: 'global' as const }) }] : []),
 		{ text: COLUMN_META.trending.title, icon: 'ti ti-chart-line', action: () => onPick({ type: 'trending' }) },
 		{ type: 'divider' as const },
 		{ text: COLUMN_META.mentions.title, icon: 'ti ti-at', action: () => onPick({ type: 'mentions' }) },

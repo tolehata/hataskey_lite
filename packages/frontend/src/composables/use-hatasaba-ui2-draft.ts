@@ -19,6 +19,7 @@ import {
 } from '@/utility/hatasaba-device-prefs.js';
 import { miLocalStorage } from '@/local-storage.js';
 import { HATASABA_BOTTOM_NAV_MAX, mergeMissingNavItems, normalizeBottomNavItems } from '@/utility/hatasaba-navigation.js';
+import { normalizeTopNavIcons } from '@/utility/timeline-icons.js';
 import * as os from '@/os.js';
 import { i18n } from '@/i18n.js';
 
@@ -58,7 +59,7 @@ export function useHatasabaUi2Draft() {
 		topNavMode: prefer.r['simpleUi.topNavMode'].value,
 		deckIgnoreWidth: deckIgnoreWidth.value,
 		tabSwipeEnabled: tabSwipeEnabled.value,
-		topNav: clone(prefer.s['simpleUi.topNav'] ?? []) as NavItem[],
+		topNav: normalizeTopNavIcons(clone(prefer.s['simpleUi.topNav'] ?? [])) as NavItem[],
 		bottomNav: mergeMissingNavItems<NavItem>(
 			// Both lists intentionally use the persisted, optional-field shape. The
 			// defaults are typed more narrowly by the preference registry, but the

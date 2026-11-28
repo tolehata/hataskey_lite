@@ -20,7 +20,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 				{{ i18n.tsx.thereIsSchedulePost({ n: schedulePostList }) }}
 			</button>
 		</MkInfo>
-		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed :autofocus="false" style="margin-bottom: var(--MI-margin);"/>
+		<MkPostForm v-if="prefer.r.showFixedPostForm.value" :class="$style.postForm" class="_panel" fixed acceptVisibilityCopy :autofocus="false" style="margin-bottom: var(--MI-margin);"/>
 		
 		<!-- 通常のタイムライン -->
 		<div v-if="isBasicTimeline(src) && !isAvailableBasicTimeline(src)" :class="[$style.disabled, $style.tl]">
@@ -429,12 +429,12 @@ const headerActions = computed(() => {
 					}, {
 						type: 'switch',
 						text: i18n.ts._timelines.social,
-						icon: 'ti ti-universe',
+						icon: basicTimelineIconClass('social'),
 						ref: enableSocialTimeline,
 					}, {
 						type: 'switch',
 						text: i18n.ts._timelines.global,
-						icon: 'ti ti-world',
+						icon: basicTimelineIconClass('global'),
 						ref: enableGlobalTimeline,
 					}, {
 						type: 'switch',
