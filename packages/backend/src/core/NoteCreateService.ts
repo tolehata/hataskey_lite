@@ -1137,18 +1137,13 @@ export class NoteCreateService implements OnApplicationShutdown {
 
 	/**
 	 * 個人宛てのストリーム・Webhookに流すノートを、受信者の閲覧権限で pack し直す。
-	 * 受信者から見えない（非表示扱い・非公開チャンネル）場合は null を返す。
+	 * 受信者から見えない（非表示扱い）場合は null を返す。
 	 * 上流 2026.11.1 のセキュリティ修正（skipHide で pack したノートをそのまま流していた）の移植。
+	 * hataskey Lite: プライベートチャンネルが無いので、その閲覧不可の例外は扱わない。
 	 */
 	@bindThis
 	private async packForRecipient(note: MiNote, recipientId: MiUser['id']): Promise<Packed<'Note'> | null> {
-		let packed: Packed<'Note'>;
-		try {
-			packed = await this.noteEntityService.pack(note, { id: recipientId }, { detail: true });
-		} catch (error) {
-			if (error instanceof PrivateChannelNoteVisibilityError) return null;
-			throw error;
-		}
+		const packed = await this.noteEntityService.pack(note, { id: recipientId }, { detail: true });
 		return packed.isHidden ? null : packed;
 	}
 
