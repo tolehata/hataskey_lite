@@ -92,6 +92,20 @@ const toggleLabel = computed(() => `${i18n.ts.widgets}: ${props.collapsed ? i18n
 	visibility: hidden;
 	transition-delay: 0s, 0s, 0s, 0s, .14s, 0s, 0s;
 }
+/* 旗鯖fork(2026-11-19 利用者の指示): 隠しているあいだは、右端にくっつく細いつまみ（帯を取らない。HatasabaUI・既定の UI の右の帯で使う） */
+.toolbar[data-collapsible='true'][data-collapsed='true'] .capsule {
+	padding: 0;
+	border-right: 0;
+	border-radius: 14px 0 0 14px;
+	box-shadow: 0 6px 18px -10px #0006;
+}
+.toolbar[data-collapsible='true'][data-collapsed='true'] .button:not(.editButton) {
+	flex-basis: 22px;
+	width: 22px;
+	height: 64px;
+	border-radius: 14px 0 0 14px;
+	font-size: 16px;
+}
 .toolbar[data-motion='false'], .toolbar[data-motion='false'] .button { transition: none; }
 @media (prefers-reduced-motion: reduce) { .toolbar, .button { transition: none; } }
 </style>
