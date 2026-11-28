@@ -272,6 +272,7 @@ export const bentoPreferencePlacements = {
 	'showAvailableReactionsFirstInNote': 'timeline.section4',
 	'showAvatarDecorations': 'appearance.section5',
 	'showClipButtonInNoteFooter': 'timeline.section3',
+	'showCopyVisibilityButtonInNoteFooter': 'timeline.section3',
 	'showDoReactionButtonInNoteFooter': 'timeline.section3',
 	'showFixedPostForm': 'post.section0',
 	'showFixedPostFormInChannel': 'post.section0',

@@ -4287,6 +4287,10 @@ _hata:
     countdown: "Posting in {seconds} seconds"
     cancel: "Cancel"
     sendNow: "Post now"
+    setting: "Countdown before posting"
+    settingCaption: "After you press the post button, the button counts down before sending. Press it again during the countdown to post right away, or use the ✕ beside it to cancel. Applies to normal posts, replies and quotes, not to edits, scheduled posts or drafts. Saved on this device only."
+    off: "Off"
+    seconds: "{count}s"
   _postFormMotion:
     waiting: "Waiting"
     sending: "Sending"
@@ -5840,6 +5844,9 @@ _hata:
       runtimeData: "“{label}” is shown after you choose what to edit. Search did not choose a target for you; the parent setting was opened"
       conditional: "“{label}” is shown when the current device, UI, and account conditions are met. Search did not change those conditions"
       dismiss: "Dismiss"
+  _copyVisibility:
+    title: "Copy visibility"
+    settingCaption: "Adds a button at the right end of each note's buttons (reply, renote, + and so on) that starts a new note with the same visibility and federation setting. If a post form is shown above the timeline, the setting is applied there. \"Copy visibility\" in the \"...\" menu is always available regardless of this setting."
 
 _autoRenote:
   searchNoteText: "Search note text"

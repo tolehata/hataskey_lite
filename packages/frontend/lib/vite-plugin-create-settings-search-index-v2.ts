@@ -900,8 +900,11 @@ function explicitStorageDispositionsV2(): ReadonlyMap<string, ExplicitStorageKey
 		'廃止ポータルの保存メニュー移行をアカウント・プロファイルごとに記録する完了印', ['src/utility/retired-portal-migration.ts']);
 	add('local', ['fontSize', 'miux:' + dynamicKey, 'themes:' + dynamicKey, 'lastEmojisFetchedAt', 'emojis'], 'deprecated',
 		'旧端末UI保存値。現行の正本または互換経路へ置換済み', ['src/local-storage.ts', 'src/pages/settings/preferences.vue']);
-	add('local', keys('hataPostDelayEnabled hataPostDelaySeconds hataSideStudio'), 'runtime',
+	// 旗鯖fork(2026-11-20): hataPostDelayEnabled / hataPostDelaySeconds は正式な設定（投稿前カウントダウン）になったので runtime から外した
+	add('local', keys('hataSideStudio'), 'runtime',
 		'独立feature内の実行時設定で、settings catalog target外', ['src/local-storage.ts']);
+	add('local', ['hataPostLongPressTipSeen'], 'runtime',
+		'投稿ボタンの長押しの案内（吹き出し）を見たかを保持する端末ローカルの表示状態', ['src/utility/hata-post-submit.ts']);
 	add('local', ['hataskeyUi3MobileOrder', 'hataskeyUi3MobileGuideShown:' + dynamicKey], 'deprecated',
 		'hataskey Lite で Hataskey UI S とともに撤去した端末ローカルの表示状態。型定義だけ残している', ['src/local-storage.ts']);
 	add('local', ['hataRightWidgetsCollapsed'], 'runtime',
@@ -941,6 +944,7 @@ const REDESIGNED_PREFERENCE_AUDIT_SOURCE_FILES_V2 = [
 	'src/pages/settings-redesign/settings-preferences-models.ts',
 	'src/pages/settings-redesign/settings-preferences-search-index.ts',
 	'src/pages/settings-redesign/SettingsPreferencesSurface.vue',
+	'src/utility/post-send-delay.ts',
 ] as const;
 
 /** These controls are owned by the redesigned surface, so they have no legacy
@@ -953,9 +957,12 @@ function redesignedPreferenceAuditDescriptorsV2(
 	const destinations: Record<string, string> = {
 		emojiAdditionNotice: 'notifications-preferences',
 		hourlyTimeNotice: 'notifications-preferences',
+		// 旗鯖fork(2026-11-27): ノートのフッターの「公開範囲のコピー」（新しい設定画面にだけある）
+		showCopyVisibilityButtonInNoteFooter: 'timeline-note-display',
 	};
 	const keys = Object.keys(destinations).filter(key => registered.has(key));
-	if (keys.length === 0) return [];
+	const hasPostSendDelay = localStorageKeysForAuditV2(input.localStorageDefinition).includes('hataPostDelayEnabled');
+	if (keys.length === 0 && !hasPostSendDelay) return [];
 	const evidenceFiles = new Set<string>(REDESIGNED_PREFERENCE_AUDIT_SOURCE_FILES_V2);
 	const sources = new Map([...input.settingsSources, ...input.runtimeSources]
 		.filter(source => evidenceFiles.has(source.file))
@@ -964,6 +971,7 @@ function redesignedPreferenceAuditDescriptorsV2(
 	const models = sources.get(REDESIGNED_PREFERENCE_AUDIT_SOURCE_FILES_V2[1]) ?? '';
 	const search = sources.get(REDESIGNED_PREFERENCE_AUDIT_SOURCE_FILES_V2[2]) ?? '';
 	const surface = sources.get(REDESIGNED_PREFERENCE_AUDIT_SOURCE_FILES_V2[3]) ?? '';
+	const postSendDelaySource = sources.get(REDESIGNED_PREFERENCE_AUDIT_SOURCE_FILES_V2[4]) ?? '';
 	const inventory = /export\s+const\s+preferenceContainerKeys\s*=\s*\[([\s\S]*?)\]\s*as\s+const/u.exec(catalog)?.[1] ?? '';
 	const mountedControl = (/v-for="control in visibleMountedControls"/u.test(surface)
 		|| /v-for="control in controlGroup\.controls"/u.test(surface)
@@ -978,7 +986,20 @@ function redesignedPreferenceAuditDescriptorsV2(
 		&& /preferenceControls\.map\(control\s*=>/u.test(search)
 		&& /const\s+stableId\s*=\s*generatedPreferenceSearchId\(entry\.key\)/u.test(search)
 		&& /preferenceKeys:\s*\[entry\.key\]/u.test(search);
-	return keys.map(key => {
+	// 旗鯖fork(2026-11-20): 投稿前カウントダウンは新しい設定画面の投稿フォーム欄に置く端末ごとの設定
+	const postSendDelayDescriptor = (() => {
+		if (!hasPostSendDelay) return [];
+		const connected = /:data-settings-search-id="postSendDelaySearchId"/u.test(surface)
+			&& /:modelValue="postSendDelayChoice"/u.test(surface)
+			&& /@update:modelValue="setPostSendDelayChoice\(\$event\)"/u.test(surface)
+			&& /miLocalStorage\.setItem\('hataPostDelayEnabled'/u.test(postSendDelaySource)
+			&& /miLocalStorage\.setItem\('hataPostDelaySeconds'/u.test(postSendDelaySource)
+			&& /storageRefs:\s*\[\{ kind: 'local', key: 'hataPostDelayEnabled' \}, \{ kind: 'local', key: 'hataPostDelaySeconds' \}\]/u.test(search)
+			&& /stableId:\s*postSendDelaySearchId/u.test(search);
+		if (!connected) throw new Error('settings key audit: post send delay has invalid device control evidence');
+		return [{ stableId: 'settings.control.device.post-send-delay', searchable: true, preferenceKeys: [], storageRefs: [{ kind: 'local' as const, key: 'hataPostDelayEnabled' }, { kind: 'local' as const, key: 'hataPostDelaySeconds' }] }];
+	})();
+	return [...postSendDelayDescriptor, ...keys.map(key => {
 		const keyPattern = storageKeyMatcherSourceV2(key);
 		const quotedKey = `['"]${keyPattern}['"]`;
 		const hasInventory = new RegExp(quotedKey, 'u').test(inventory);
@@ -994,7 +1015,7 @@ function redesignedPreferenceAuditDescriptorsV2(
 			preferenceKeys: [key],
 			storageRefs: [{ kind: 'pref', key }],
 		};
-	});
+	})];
 }
 
 /** Files whose content is evidence for a reviewed storage-key classification.
@@ -2332,6 +2353,7 @@ const EXPLICIT_CONTROL_STORAGE_BINDINGS_V2: Readonly<Record<string, Readonly<Rec
 	'src/pages/settings/hata-custom.vue': {
 		'model:hideMutedReactions': { refs: [{ kind: 'local', key: 'hataHideMutedReactions' }], evidence: 'setHideMutedReactionsLocal() はこの端末の hataHideMutedReactions を更新する' },
 		'model:foldableLayout': { refs: [{ kind: 'local', key: 'hataFoldableLayout' }], evidence: 'setFoldableLayoutMode() はこの端末の hataFoldableLayout を更新する' },
+		'model:postDelayChoiceModel': { refs: [{ kind: 'local', key: 'hataPostDelayEnabled' }, { kind: 'local', key: 'hataPostDelaySeconds' }], evidence: 'postDelayChoiceModel の setter は setPostSendDelayChoice() を通じ、この端末の hataPostDelayEnabled と hataPostDelaySeconds を更新する' },
 		'model:classicNoteSpacingDisplay': { refs: [{ kind: 'pref', key: 'simpleUi.classicNoteSpacing' }], evidence: 'classicNoteSpacingDisplay の setter は simpleUi.classicNoteSpacing を更新する' },
 		'click:addBotAllowlistUser': { refs: [{ kind: 'pref', key: 'simpleUi.botAllowlist' }], evidence: 'addBotAllowlistUser() は simpleUi.botAllowlist を更新する' },
 	},

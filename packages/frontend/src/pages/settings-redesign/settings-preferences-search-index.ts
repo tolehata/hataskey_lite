@@ -13,6 +13,7 @@ import {
 	destinationForPreferenceKey,
 	preferenceAuxiliaryControls,
 	preferenceControls,
+	postSendDelaySearchId,
 	settingsInventoryKeys,
 	
 } from './settings-preferences-catalog.js';
@@ -319,6 +320,41 @@ function materializePreferenceControl(
  * auxiliary rows above; retaining them would offer stale hash anchors in the
  * redesigned surface.
  */
+function postSendDelaySearchItem(): SettingsControlCatalogItemV2 {
+	const copy = i18n.ts._hata._postDelay;
+	return {
+		stableId: postSendDelaySearchId,
+		route: PREFERENCES_ROUTE,
+		label: copy.setting,
+		description: copy.settingCaption,
+		aliases: ['カウントダウン', '待機', '取り消し', '送信の取り消し', '投稿の取り消し', 'countdown', 'delay', 'undo send', '倒计时', '撤回'],
+		preferenceKeys: [],
+		storageRefs: [{ kind: 'local', key: 'hataPostDelayEnabled' }, { kind: 'local', key: 'hataPostDelaySeconds' }],
+		legacyMarkerAncestorIds: [],
+		semanticGroupId: 'settings.semantic.preference.timeline-post-form',
+		sourceSemanticGroupId: 'settings.semantic.preference.timeline-post-form',
+		categoryId: sourceCategoryId('timeline-post-form', false),
+		persistence: 'device',
+		saveMode: 'immediate',
+		availability: 'all',
+		owner: 'hatasaba',
+		applicableUi: 'all',
+		metadataEvidence: {
+			persistence: 'post-send-delay saves hataPostDelayEnabled and hataPostDelaySeconds in miLocalStorage',
+			saveMode: 'SettingsPreferencesSurface calls setPostSendDelayChoice on every selection',
+			availability: 'the post form section is mounted on desktop and mobile',
+			owner: 'post countdown control',
+			applicableUi: 'the countdown applies to the normal and simple post forms',
+		},
+		destinationId: 'timeline-post-form',
+		relationDestinationId: preferenceRelationDestination('timeline-post-form'),
+		relatedHostId: postSendDelaySearchId,
+		sourceFile: 'src/pages/settings-redesign/SettingsPreferencesSurface.vue',
+		sourceLine: 1,
+		destructive: false,
+	};
+}
+
 export function mergeRedesignedPreferenceSearchItems(
 	generated: readonly SettingsControlCatalogItemV2[],
 ): SettingsControlCatalogItemV2[] {
@@ -337,7 +373,7 @@ export function mergeRedesignedPreferenceSearchItems(
 				...(relationDestinationId != null ? { relationDestinationId } : {}),
 			};
 		});
-	return [...retained, ...inventory().map(entry => materializePreferenceControl(entry, legacyPreferences))];
+	return [...retained, ...inventory().map(entry => materializePreferenceControl(entry, legacyPreferences)), postSendDelaySearchItem()];
 }
 
 /**
@@ -416,5 +452,5 @@ export function preferenceDestinationForSearchTarget(
 }
 
 export function isRedesignedPreferenceSearchId(id: string | undefined): boolean {
-	return id != null && settingsInventoryKeys.some(key => generatedPreferenceSearchId(key) === id);
+	return id === postSendDelaySearchId || id != null && settingsInventoryKeys.some(key => generatedPreferenceSearchId(key) === id);
 }

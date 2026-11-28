@@ -39,6 +39,20 @@
 			</article>
 		</section>
 
+		<!-- 旗鯖fork(2026-11-20 利用者の指示): 投稿前カウントダウンはベータから正式な設定へ。投稿フォームの欄に、端末ごとの設定として置く -->
+		<section v-if="isPostSendDelaySection(controlGroup.id)" class="auxiliary" role="list" :aria-label="group.title">
+			<article class="control" role="listitem" :data-settings-search-id="postSendDelaySearchId">
+				<MkRadios :modelValue="postSendDelayChoice" @update:modelValue="setPostSendDelayChoice($event)">
+					<template #label>{{ i18n.ts._hata._postDelay.setting }}</template>
+					<template #caption>{{ i18n.ts._hata._postDelay.settingCaption }}</template>
+					<option :value="0">{{ i18n.ts._hata._postDelay.off }}</option>
+					<option :value="3">{{ i18n.tsx._hata._postDelay.seconds({ count: 3 }) }}</option>
+					<option :value="5">{{ i18n.tsx._hata._postDelay.seconds({ count: 5 }) }}</option>
+					<option :value="10">{{ i18n.tsx._hata._postDelay.seconds({ count: 10 }) }}</option>
+				</MkRadios>
+			</article>
+		</section>
+
 		<section v-if="showsAuxiliary('useBoldFont', controlGroup.id)" class="auxiliary" role="list" :aria-label="group.title">
 			<article class="control" role="listitem" :data-settings-search-id="searchIdFor('useBoldFont')"><MkSwitch :modelValue="models.useBoldFont.value" @update:modelValue="models.useBoldFont.value = $event"><template #label>{{ auxiliaryLabel('useBoldFont') }}</template></MkSwitch></article>
 			<article class="control" role="listitem" :data-settings-search-id="searchIdFor('useSystemFont')"><MkSwitch :modelValue="models.useSystemFont.value" @update:modelValue="models.useSystemFont.value = $event"><template #label>{{ auxiliaryLabel('useSystemFont') }}</template></MkSwitch></article>
@@ -132,7 +146,8 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { langs, ui } from '@@/js/config.js';
-import { canonicalSearchIdForPreferenceKey, controlsForPreferenceDestination, preferenceControls, parsePreferenceDestination, preferenceAuxiliaryControls, preferenceGroups } from './settings-preferences-catalog.js';
+import { canonicalSearchIdForPreferenceKey, controlsForPreferenceDestination, preferenceControls, parsePreferenceDestination, preferenceAuxiliaryControls, preferenceGroups, postSendDelaySearchId } from './settings-preferences-catalog.js';
+import { postSendDelayChoice, setPostSendDelayChoice } from '@/utility/post-send-delay.js';
 import { bentoPreferenceCategory, bentoPreferencePlacements, bentoSectionIcon, bentoSectionIds, bentoSectionLabel, settingsBentoCategories } from './settings-bento-catalog.js';
 import { emojiIndexLangs, createSettingsPreferenceModels } from './settings-preferences-models.js';
 import SettingsSectionExplainer from './SettingsSectionExplainer.vue';
@@ -170,6 +185,10 @@ const visibleControlGroups = computed(() => {
 		id, sectionId: id, label: bentoSectionLabel(id), controls: visibleMountedControls.value.filter(control => bentoPreferencePlacements[control.key] === id),
 	})).filter(section => section.controls.length > 0 || preferenceAuxiliaryControls.some(control => bentoPreferencePlacements[control.key] === section.id));
 });
+
+function isPostSendDelaySection(sectionId: string): boolean {
+	return props.categoryId == null ? destination.value?.id === 'timeline-post-form' : sectionId === 'post.section0';
+}
 
 function showsAuxiliary(key: SettingsInventoryKey, sectionId: string): boolean {
 	return props.categoryId != null ? bentoPreferencePlacements[key] === sectionId : preferenceAuxiliaryControls.some(control => control.key === key && control.destinationId === destination.value?.id);

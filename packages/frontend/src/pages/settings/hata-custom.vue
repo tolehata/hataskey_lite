@@ -118,6 +118,18 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<MkColorInput v-model="pfvbSpecified"><template #label>{{ generalCopy.direct }}</template></MkColorInput>
 				</template>
 			</FormSection>
+			<!-- 旗鯖fork(2026-11-20 利用者の指示): 投稿前カウントダウンをベータから正式な設定へ移した（端末ごとの設定） -->
+			<FormSection v-show="presentationCategory == null">
+				<template #label>投稿前カウントダウン</template>
+				<MkRadios v-model="postDelayChoiceModel">
+					<template #label>投稿前にカウントダウンする</template>
+					<template #caption>投稿ボタンを押すと、ボタンが数字で数えてから送ります。数えているあいだにもう一度押すとすぐ投稿、右の ✕ で取り消せます。通常投稿・返信・引用が対象で、編集・予約投稿・下書きには使いません。この端末だけに保存されます。</template>
+					<option :value="0">しない</option>
+					<option :value="3">3秒</option>
+					<option :value="5">5秒</option>
+					<option :value="10">10秒</option>
+				</MkRadios>
+			</FormSection>
 		</template>
 
 		<!-- ===== Hataskey UI ===== -->
@@ -265,6 +277,7 @@ import { getHiddenReactions, hiddenReactionsVersion } from '@/utility/hidden-rea
 import { hideMutedReactionsLocal, setHideMutedReactionsLocal, foldableLayoutMode, setFoldableLayoutMode } from '@/utility/hatasaba-device-prefs.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { store } from '@/store.js';
+import { postSendDelayChoice, setPostSendDelayChoice } from '@/utility/post-send-delay.js';
 // 旗鯖fork: applySidebarIconOverride も同上 (サイドバー編集はモーダル側で完結)。
 const router = useRouter();
 ensureSignin();
@@ -435,6 +448,8 @@ const deckLatestNoteText = prefer.model('simpleUi.deckLatestNoteText');
 // 旗鯖fork: 従来のチャンネル投稿ボタン (カラムヘッダ右のペン+ボタン + 三点メニュー項目) を表示するか
 const showLegacyChannelPostButton = prefer.model('simpleUi.showLegacyChannelPostButton');
 // 旗鯖fork: 横開き折りたたみ端末向けレイアウト(端末ローカル・auto/on/off)
+// 旗鯖fork: 投稿前カウントダウン（端末ごと。miLocalStorage）
+const postDelayChoiceModel = computed({ get: () => postSendDelayChoice.value, set: setPostSendDelayChoice });
 const foldableLayout = computed({
 	get: () => foldableLayoutMode.value,
 	set: (v: HataFoldableMode) => setFoldableLayoutMode(v),

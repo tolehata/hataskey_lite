@@ -16606,6 +16606,22 @@ export interface Locale extends ILocale {
              * 今すぐ投稿
              */
             "sendNow": string;
+            /**
+             * 投稿前カウントダウン
+             */
+            "setting": string;
+            /**
+             * 投稿ボタンを押すと、ボタンが数字で数えてから送ります。数えているあいだにもう一度押すとすぐ投稿、右の ✕ で取り消せます。通常投稿・返信・引用が対象で、編集・予約投稿・下書きには使いません。この端末だけに保存されます。
+             */
+            "settingCaption": string;
+            /**
+             * しない
+             */
+            "off": string;
+            /**
+             * {count}秒
+             */
+            "seconds": ParameterizedString<"count">;
         };
         "_postFormMotion": {
             /**
@@ -22746,6 +22762,16 @@ export interface Locale extends ILocale {
                  */
                 "dismiss": string;
             };
+        };
+        "_copyVisibility": {
+            /**
+             * 公開範囲のコピー
+             */
+            "title": string;
+            /**
+             * ノートのボタン（返信・リノート・＋など）の右端に、そのノートと同じ公開範囲・連合の有無で投稿を始めるボタンを出します。タイムラインの投稿欄が表示されているときは、その投稿欄に反映します。「…」メニューの「公開範囲のコピー」はこの設定に関係なく使えます。
+             */
+            "settingCaption": string;
         };
     };
     "_autoRenote": {

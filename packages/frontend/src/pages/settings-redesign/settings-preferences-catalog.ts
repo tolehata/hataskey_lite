@@ -9,6 +9,9 @@ import { destinationForId, settingsDestinationSections } from './settings-destin
 import type { SettingsDestination } from './settings-destinations.js';
 import { i18n } from '@/i18n.js';
 
+// 旗鯖fork(2026-11-20): 投稿前カウントダウン（端末ごと。miLocalStorage の hataPostDelayEnabled / hataPostDelaySeconds）
+export const postSendDelaySearchId = 'settings.control.device.post-send-delay';
+
 const preferencesRoute = '/settings/preferences';
 
 function manifestDestination(id: string): SettingsDestination {
@@ -44,7 +47,7 @@ export const preferenceContainerKeys = [
 	'notificationStackAxis', 'nsfw', 'nsfwOpenBehavior', 'numberOfPageCache', 'pollingInterval', 'reactionsDisplaySize',
 	'rememberNoteVisibility', 'removeModalBgColorForBlur', 'renoteQuoteButtonSeparation', 'renoteVisibilitySelection',
 	'requireRefreshBehavior', 'selectReaction', 'serverDisconnectedBehavior', 'setFederationAvatarShape',
-	'showAvailableReactionsFirstInNote', 'showAvatarDecorations', 'showClipButtonInNoteFooter',
+	'showAvailableReactionsFirstInNote', 'showAvatarDecorations', 'showClipButtonInNoteFooter', 'showCopyVisibilityButtonInNoteFooter',
 	'showDoReactionButtonInNoteFooter', 'showFixedPostForm', 'showFixedPostFormInChannel', 'showFixedPostFormInReplies',
 	'showGapBetweenNotesInTimeline', 'showGapBodyOfTheNote', 'showMoreButtonInNoteFooter', 'showNoAltTextWarning',
 	'showNoteActionsOnlyHover', 'showPageTabBarBottom', 'showPreview', 'showProfilePreview', 'showQuoteButtonInNoteFooter',
@@ -126,6 +129,7 @@ const placements: Readonly<Record<PreferenceContainerKey, Placement>> = {
 	selectReaction: { destinationId: 'cherrypick-display' }, serverDisconnectedBehavior: { destinationId: 'cherrypick-display' },
 	setFederationAvatarShape: { destinationId: 'cherrypick-display' }, showAvailableReactionsFirstInNote: { destinationId: 'timeline-note-display' },
 	showAvatarDecorations: { destinationId: 'display-preferences' }, showClipButtonInNoteFooter: { destinationId: 'timeline-note-display' },
+	showCopyVisibilityButtonInNoteFooter: { destinationId: 'timeline-note-display' },
 	showDoReactionButtonInNoteFooter: { destinationId: 'cherrypick-display' }, showFixedPostForm: { destinationId: 'timeline-post-form' },
 	showFixedPostFormInChannel: { destinationId: 'timeline-post-form' }, showFixedPostFormInReplies: { destinationId: 'cherrypick-display' },
 	showGapBetweenNotesInTimeline: { destinationId: 'timeline-note-display' }, showGapBodyOfTheNote: { destinationId: 'cherrypick-display' },
@@ -247,6 +251,7 @@ const labelValues: Readonly<Record<PreferenceContainerKey, string>> = {
 	setFederationAvatarShape: i18n.ts.setFederationAvatarShape,
 	showAvailableReactionsFirstInNote: i18n.ts._settings.showAvailableReactionsFirstInNote,
 	showAvatarDecorations: i18n.ts.showAvatarDecorations,
+	showCopyVisibilityButtonInNoteFooter: i18n.ts._hata._copyVisibility.title,
 	showClipButtonInNoteFooter: i18n.ts.showClipButtonInNoteFooter,
 	showDoReactionButtonInNoteFooter: i18n.ts.doReaction,
 	showFixedPostForm: i18n.ts.showFixedPostForm,
@@ -313,6 +318,7 @@ const captionValues: Readonly<Partial<Record<PreferenceContainerKey, readonly st
 	smoothTransitionAnimations: [i18n.ts.turnOffToImprovePerformance],
 	useStickyIcons: [i18n.ts.turnOffToImprovePerformance],
 	numberOfPageCache: [i18n.ts.numberOfPageCacheDescription],
+	showCopyVisibilityButtonInNoteFooter: [i18n.ts._hata._copyVisibility.settingCaption],
 };
 
 export type PreferenceControl = {
@@ -397,10 +403,12 @@ export function canonicalSearchIdForPreferenceKey(key: string, _descriptors: rea
 	return generatedPreferenceSearchId(key);
 }
 export function canonicalSearchIdForDescriptor(descriptor: { stableId: string; preferenceKeys: readonly string[] }, descriptors: readonly { stableId: string; preferenceKeys: readonly string[] }[]): string | null {
+	if (descriptor.stableId === postSendDelaySearchId) return postSendDelaySearchId;
 	const key = descriptor.preferenceKeys.find(value => destinationForPreferenceKey(value) != null);
 	return key == null ? null : canonicalSearchIdForPreferenceKey(key, descriptors);
 }
 export function destinationForSearchDescriptor(descriptor: { stableId?: string; preferenceKeys: readonly string[] }): string | null {
+	if (descriptor.stableId === postSendDelaySearchId) return 'timeline-post-form';
 	const destinations = [...new Set(descriptor.preferenceKeys.map(destinationForPreferenceKey).filter((value): value is string => value != null))];
 	return destinations.length === 1 ? destinations[0] : null;
 }
