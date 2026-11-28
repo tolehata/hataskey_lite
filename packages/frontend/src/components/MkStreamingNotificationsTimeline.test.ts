@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick } from 'vue';
+import { createApp, defineComponent, h, nextTick, reactive } from 'vue';
 import MkStreamingNotificationsTimeline from './MkStreamingNotificationsTimeline.vue';
 import { forgetNotificationUnreadState } from '@/utility/notification-unread-state.js';
 
@@ -53,7 +53,9 @@ async function settle() { for (let i = 0; i < 8; i++) { await Promise.resolve();
 
 function mount(props: Record<string, unknown> = {}) {
 	host = window.document.createElement('div'); window.document.body.append(host);
-	app = createApp(MkStreamingNotificationsTimeline, { active: true, notUseGrouped: true, ...props });
+	// undefined を渡した props は、渡さなかったことにする（Vue の真偽値の変換は「キーがない」ときだけ起きる）。
+	const merged = Object.fromEntries(Object.entries({ active: true, notUseGrouped: true, ...props }).filter(([, value]) => value !== undefined));
+	app = createApp(MkStreamingNotificationsTimeline, merged);
 	for (const name of ['MkLoading', 'MkError', 'MkResult']) app.component(name, { render: () => h('div') });
 	app.directive('appear', {});
 	app.mount(host);
@@ -74,79 +76,122 @@ beforeEach(() => {
 });
 afterEach(() => { app?.unmount(); app = null; host?.remove(); vi.unstubAllGlobals(); vi.useRealTimers(); forgetNotificationUnreadState('owner-a'); });
 
-test('a visible read reconciles the badge without a stream event while realtime is disabled', async () => {
-	vi.useFakeTimers();
-	fixture.realtimeMode = false;
-	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 2 };
-	let countRequests = 0;
+function showList(isIntersecting = true) {
+	if (!fixture.intersection) throw new Error('The list must watch whether it is on screen');
+	fixture.intersection([{ target: host.firstElementChild!, isIntersecting } as IntersectionObserverEntry], {} as IntersectionObserver);
+}
+
+function calls(endpoint: string) { return fixture.api.mock.calls.filter(([name]) => name === endpoint); }
+
+function readableApi(list: unknown[]) {
 	fixture.api.mockImplementation((endpoint: string) => endpoint === 'i/notifications'
-		? Promise.resolve([item('one', 'shown'), item('two', 'hidden')])
+		? Promise.resolve(list)
 		: endpoint === 'notifications/unread-count'
-			? Promise.resolve({ unreadNotificationsCount: ++countRequests === 1 ? 1 : 0, revision: String(countRequests) })
+			? Promise.resolve({ unreadNotificationsCount: 0, revision: String(calls('notifications/unread-count').length) })
 			: Promise.resolve());
-	mount(); await settle();
-	const rows = [...fixture.observed].filter(element => element.hasAttribute('data-notification-ids'));
-	expect(rows).toHaveLength(2);
-	const first = rows.find(row => row.getAttribute('data-notification-ids') === '["one"]')!;
-	const second = rows.find(row => row.getAttribute('data-notification-ids') === '["two"]')!;
-	fixture.intersection!([{ target: first, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
-	vi.advanceTimersByTime(80); await settle();
-	expect(fixture.api.mock.calls.filter(([endpoint]) => endpoint === 'notifications/mark-as-read')).toHaveLength(1);
-	expect(fixture.api.mock.calls.find(([endpoint]) => endpoint === 'notifications/mark-as-read')?.[1]).toEqual({ notificationIds: ['one'] });
-	expect(fixture.api.mock.calls.filter(([endpoint]) => endpoint === 'notifications/unread-count')).toHaveLength(1);
-	expect(fixture.account).toMatchObject({ hasUnreadNotification: true, unreadNotificationsCount: 1 });
-	fixture.intersection!([{ target: second, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
-	vi.advanceTimersByTime(80); await settle();
-	expect(fixture.api.mock.calls.filter(([endpoint]) => endpoint === 'notifications/mark-as-read').at(-1)?.[1]).toEqual({ notificationIds: ['two'] });
+}
+
+// 旗鯖fork: 一覧が画面に出ているあいだは、届いている通知をすべて既読にする（本家と同じ）。
+// 画面に映った行だけを既読にしていた頃は、スクロールしなかった通知やタブ・種類フィルタで
+// 隠れた通知が未読のまま残り、サイドメニューと下部ナビのバッジが増え続けていた。
+test.each([
+	{},
+	{ excludeTypes: ['app'] },
+	{ excludeTypes: ['app'], excludeBots: true },
+])('showing the list reads every delivered notification, even ones it does not display: %j', async filters => {
+	fixture.realtimeMode = false;
+	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 3 };
+	readableApi([item('one', 'shown')]);
+	mount(filters); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(0);
+	showList(); await settle();
+	expect(calls('notifications/mark-all-as-read')).toEqual([['notifications/mark-all-as-read', {}]]);
+	expect(calls('notifications/mark-as-read')).toHaveLength(0);
 	expect(fixture.account).toMatchObject({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
 });
 
-test('two visible rows share one read batch and one unread snapshot', async () => {
-	vi.useFakeTimers();
-	fixture.realtimeMode = false;
+// ウィジェットとデッキのカラムは active を渡さない。Vue は省略された真偽値の props を false にするため、
+// 既定値がないと「非アクティブ」と判定され、いつまでも既読にならなかった。
+test('a widget or deck column that omits active still reads while shown', async () => {
 	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 2 };
-	fixture.api.mockImplementation((endpoint: string) => endpoint === 'i/notifications'
-		? Promise.resolve([item('one', 'first'), item('two', 'second')])
-		: endpoint === 'notifications/unread-count'
-			? Promise.resolve({ unreadNotificationsCount: 0, revision: '1' })
-			: Promise.resolve());
-	mount(); await settle();
-	const rows = [...fixture.observed].filter(element => element.hasAttribute('data-notification-ids'));
-	fixture.intersection!(rows.map(target => ({ target, isIntersecting: true } as IntersectionObserverEntry)), {} as IntersectionObserver);
-	vi.advanceTimersByTime(80); await settle();
-	expect(fixture.api.mock.calls.filter(([endpoint]) => endpoint === 'notifications/mark-as-read')).toHaveLength(1);
-	expect(fixture.api.mock.calls.find(([endpoint]) => endpoint === 'notifications/mark-as-read')?.[1]).toEqual({ notificationIds: ['one', 'two'] });
-	expect(fixture.api.mock.calls.filter(([endpoint]) => endpoint === 'notifications/unread-count')).toHaveLength(1);
+	readableApi([item('one', 'shown')]);
+	mount({ active: undefined }); await settle();
+	showList(); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(1);
 	expect(fixture.account).toMatchObject({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
 });
 
-test('a failed visible read does not reconcile the badge', async () => {
-	vi.useFakeTimers();
-	fixture.realtimeMode = false;
+test('an empty list still reads what its filters hide', async () => {
+	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 2 };
+	readableApi([]);
+	mount({ excludeTypes: ['app'], excludeBots: true }); await settle();
+	showList(); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(1);
+	expect(fixture.account).toMatchObject({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
+});
+
+test.each([
+	['off screen or in a hidden deck tab', {}, false],
+	['an inactive tab', { active: false }, true],
+])('a list that is %s reads nothing', async (_label, props, onScreen) => {
+	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 3 };
+	readableApi([item('one', 'shown')]);
+	mount(props); await settle();
+	showList(onScreen); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(0);
+	expect(fixture.account).toMatchObject({ hasUnreadNotification: true, unreadNotificationsCount: 3 });
+});
+
+test('the list reads as soon as a hidden tab becomes visible', async () => {
+	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 1 };
+	readableApi([item('one', 'shown')]);
+	mount(); await settle();
+	showList(false); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(0);
+	showList(true); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(1);
+});
+
+test('a notification that arrives while the list is shown is read too', async () => {
+	fixture.account = reactive({ id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 1 });
+	readableApi([item('one', 'shown')]);
+	mount(); await settle();
+	showList(); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(1);
+	expect(fixture.account).toMatchObject({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
+	Object.assign(fixture.account, { hasUnreadNotification: true, unreadNotificationsCount: 1 });
+	await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(2);
+	expect(fixture.account).toMatchObject({ hasUnreadNotification: false, unreadNotificationsCount: 0 });
+});
+
+test('nothing is sent while nothing is unread', async () => {
+	fixture.account = { id: 'owner-a', hasUnreadNotification: false, unreadNotificationsCount: 0 };
+	readableApi([item('one', 'shown')]);
+	mount(); await settle();
+	showList(); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(0);
+});
+
+test('a list that failed to load reads nothing', async () => {
+	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 1 };
+	fixture.api.mockImplementation((endpoint: string) => endpoint === 'i/notifications' ? Promise.reject(new Error('failed')) : Promise.resolve());
+	mount(); await settle();
+	showList(); await settle();
+	expect(calls('notifications/mark-all-as-read')).toHaveLength(0);
+});
+
+test('a failed read does not reconcile the badge', async () => {
 	fixture.account = { id: 'owner-a', hasUnreadNotification: true, unreadNotificationsCount: 1 };
 	fixture.api.mockImplementation((endpoint: string) => endpoint === 'i/notifications'
 		? Promise.resolve([item('one', 'shown')])
-		: endpoint === 'notifications/mark-as-read'
+		: endpoint === 'notifications/mark-all-as-read'
 			? Promise.reject(new Error('failed'))
 			: Promise.resolve());
 	mount(); await settle();
-	const row = [...fixture.observed].find(element => element.hasAttribute('data-notification-ids'))!;
-	fixture.intersection!([{ target: row, isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver);
-	vi.advanceTimersByTime(80); await settle();
-	expect(fixture.api.mock.calls.filter(([endpoint]) => endpoint === 'notifications/unread-count')).toHaveLength(0);
+	showList(); await settle();
+	expect(calls('notifications/unread-count')).toHaveLength(0);
 	expect(fixture.accountUpdates).not.toHaveBeenCalled();
-});
-
-test('an intersecting row that leaves before the read delay remains unread', async () => {
-	vi.useFakeTimers();
-	fixture.api.mockImplementation((endpoint: string) => endpoint === 'i/notifications' ? Promise.resolve([item('one', 'shown')]) : Promise.resolve());
-	mount(); await settle();
-	const row = [...fixture.observed].find(element => element.hasAttribute('data-notification-ids'))!;
-	const entry = (isIntersecting: boolean) => ({ target: row, isIntersecting } as IntersectionObserverEntry);
-	fixture.intersection!([entry(true)], {} as IntersectionObserver);
-	fixture.intersection!([entry(false)], {} as IntersectionObserver);
-	vi.advanceTimersByTime(80); await settle();
-	expect(fixture.api.mock.calls.filter(([endpoint]) => endpoint === 'notifications/mark-as-read')).toHaveLength(0);
 });
 
 test('out-of-order show responses cannot replace a newer notification revision', async () => {

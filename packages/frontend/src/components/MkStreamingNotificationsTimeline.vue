@@ -4,7 +4,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 -->
 
 <template>
-<component :is="prefer.s.enablePullToRefresh && pullToRefresh ? MkPullToRefresh : 'div'" :refresher="reload">
+<component :is="prefer.s.enablePullToRefresh && pullToRefresh ? MkPullToRefresh : 'div'" ref="shellEl" :refresher="reload">
 	<MkLoading v-if="paginator.fetching.value"/>
 
 	<MkError v-else-if="paginator.error.value" @retry="paginator.init()"/>
@@ -23,8 +23,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 			:moveClass="$style.transition_x_move"
 			tag="div"
 		>
-			<div v-for="(notification, i) in displayNotifications" :key="notification.id" :data-scroll-anchor="notification.id" :data-notification-ids="JSON.stringify(notificationReadIds(notification))" :class="$style.item">
-				<div v-if="i > 0 && isSeparatorNeeded(displayNotifications[i - 1].createdAt, notification.createdAt)" :class="$style.date">
+			<div v-for="(notification, i) in displayNotifications" :key="notification.id" :data-scroll-anchor="notification.id" :class="$style.item">
+				<div v-if="i > 0 && isSeparatorNeeded(displayNotifications[i - 1].createdAt, notification.createdAt)" :class="$style.date" data-notification-date-separator>
 					<span><i class="ti ti-chevron-up"></i> {{ getSeparatorInfo(displayNotifications[i - 1].createdAt, notification.createdAt)?.prevText }}</span>
 					<span style="height: 1em; width: 1px; background: var(--MI_THEME-divider);"></span>
 					<span>{{ getSeparatorInfo(displayNotifications[i - 1].createdAt, notification.createdAt)?.nextText }} <i class="ti ti-chevron-down"></i></span>
@@ -42,7 +42,7 @@ SPDX-License-Identifier: AGPL-3.0-only
 </template>
 
 <script lang="ts" setup>
-import { onUnmounted, onMounted, computed, nextTick, ref, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
+import { onUnmounted, onMounted, computed, ref, useTemplateRef, TransitionGroup, markRaw, watch } from 'vue';
 import * as Misskey from 'cherrypick-js';
 import { notificationTypes } from 'cherrypick-js';
 import { useInterval } from '@@/js/use-interval.js';
@@ -60,7 +60,7 @@ import { Paginator } from '@/utility/paginator.js';
 import { globalEvents } from '@/events.js';
 import { $i } from '@/i.js';
 import { miLocalStorage } from '@/local-storage.js';
-import { isNotificationFromBot, NOTIFICATION_FILTER_POLICY_NOTICE, NOTIFICATION_FILTER_POLICY_NOTICE_ID } from '@/utility/notification-filter.js';
+import { isNotificationFromBot, NOTIFICATION_FILTER_POLICY_NOTICE } from '@/utility/notification-filter.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { refreshNotificationUnreadState } from '@/utility/notification-unread-sync.js';
 
@@ -72,6 +72,9 @@ const props = withDefaults(defineProps<{
 	showFilterPolicyNotice?: boolean;
 	pullToRefresh?: boolean;
 }>(), {
+	// 旗鯖fork: ウィジェットとデッキのカラムは active を渡さない。省略された真偽値の props を
+	// Vue は false にするので、既定値がないと「非アクティブ」として既読にしなくなる。
+	active: true,
 	pullToRefresh: true,
 });
 
@@ -106,103 +109,62 @@ const displayNotifications = computed(() => {
 	return filterPolicyNotice.value == null ? sourceNotifications : [filterPolicyNotice.value, ...sourceNotifications];
 });
 
-function notificationReadIds(notification: Misskey.entities.Notification): string[] {
-	if (notification.id === NOTIFICATION_FILTER_POLICY_NOTICE_ID) return [];
-	const ids = 'notificationIds' in notification && Array.isArray(notification.notificationIds) && notification.notificationIds.length > 0
-		? notification.notificationIds : [notification.id];
-	return [...new Set(ids)];
-}
-
-const readIds = new Set<string>();
-const restoredIds = new Set<string>();
 type RemovedPosition = { queue: boolean; index: number; beforeId?: string; afterId?: string };
 const removedPositions = new Map<string, RemovedPosition>();
 const changeGenerations = new Map<string, number>();
 const pendingListReconcileIds = new Set<string>();
 let listGeneration = 0;
-const pendingReadIds = new Set<string>();
-const inflightReadIds = new Set<string>();
-const visibleRows = new Set<Element>();
-let readTimer: number | undefined;
-let rowObserver: IntersectionObserver | null = null;
 
-function rowIds(element: Element): string[] {
-	const encoded = (element as HTMLElement).dataset.notificationIds;
-	if (encoded == null) return [];
+// 旗鯖fork: 一覧が画面に出ているあいだは、届いている通知をすべて既読にする（本家と同じ）。
+// 以前は画面に映った行だけを1件ずつ既読にしていたため、スクロールしなかった通知や、
+// タブ・種類フィルタ・Bot除外で隠れた通知が「すべて既読」以外では既読にならず、
+// サイドメニューと下部ナビの未読バッジが増え続けていた。
+const shellEl = useTemplateRef('shellEl');
+let shellObserver: IntersectionObserver | null = null;
+// IntersectionObserver が使えない環境では、表示中として扱う。
+const shellOnScreen = ref(typeof IntersectionObserver === 'undefined');
+let markAllReadRunning = false;
+let markAllReadRequests = 0;
+
+function shellElement(): Element | null {
+	const shell: unknown = shellEl.value;
+	if (shell instanceof Element) return shell;
+	const el = (shell as { $el?: unknown } | null)?.$el;
+	return el instanceof Element ? el : null;
+}
+
+function hasUnreadNotifications(): boolean {
+	return $i != null && ($i.hasUnreadNotification || $i.unreadNotificationsCount > 0);
+}
+
+/** 読み込めた一覧が、いま実際に見えているか（デッキの裏のタブ・非表示のページ・非アクティブを除く）。 */
+function isListShown(): boolean {
+	return !disposed && props.active !== false && window.document.visibilityState === 'visible' && shellOnScreen.value
+		&& shellElement()?.isConnected === true && !paginator.fetching.value && !paginator.error.value;
+}
+
+async function markAllReadWhileShown() {
+	// 送信中に届いた通知は、送信が終わってからもう一度まとめて既読にする。
+	markAllReadRequests++;
+	if (markAllReadRunning) return;
+	markAllReadRunning = true;
 	try {
-		const ids: unknown = JSON.parse(encoded);
-		return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
-	} catch { return []; }
-}
-
-function allowedReadIds(): Set<string> {
-	const allowed = new Set<string>();
-	for (const notification of displayNotifications.value) {
-		for (const id of notificationReadIds(notification)) allowed.add(id);
-	}
-	return allowed;
-}
-
-function currentlyVisibleReadIds(): Set<string> {
-	const ids = new Set<string>();
-	if (!canReadVisibleRows()) return ids;
-	const allowed = allowedReadIds();
-	for (const element of visibleRows) {
-		if (!element.isConnected || !rootEl.value!.contains(element)) continue;
-		for (const id of rowIds(element)) if (allowed.has(id) && !restoredIds.has(id)) ids.add(id);
-	}
-	return ids;
-}
-
-function canReadVisibleRows(): boolean {
-	return props.active !== false && window.document.visibilityState === 'visible' && rootEl.value?.isConnected === true;
-}
-
-async function flushVisibleReads() {
-	if (!canReadVisibleRows()) return;
-	const visible = currentlyVisibleReadIds();
-	const ids = [...pendingReadIds].filter(id => visible.has(id));
-	pendingReadIds.clear();
-	for (let index = 0; index < ids.length; index += 100) {
-		if (!canReadVisibleRows()) return;
-		const stillVisible = currentlyVisibleReadIds();
-		const batch = ids.slice(index, index + 100).filter(id => stillVisible.has(id) && !readIds.has(id) && !inflightReadIds.has(id));
-		if (batch.length === 0) continue;
-		for (const id of batch) inflightReadIds.add(id);
-		const ownerId = $i?.id;
-		try {
-			await misskeyApi('notifications/mark-as-read', { notificationIds: batch });
-			for (const id of batch) readIds.add(id);
+		let handled = 0;
+		while (handled !== markAllReadRequests) {
+			handled = markAllReadRequests;
+			const ownerId = $i?.id;
+			if (ownerId == null || !hasUnreadNotifications() || !isListShown()) return;
+			try {
+				await misskeyApi('notifications/mark-all-as-read', {});
+			} catch {
+				// 失敗したら既読にしない。次に表示されたときか、次の通知で取り直す。
+				return;
+			}
 			await refreshNotificationUnreadState(ownerId);
-		} catch {
-			// A later intersection can retry. Failed requests never mark IDs locally.
-		} finally {
-			for (const id of batch) inflightReadIds.delete(id);
 		}
+	} finally {
+		markAllReadRunning = false;
 	}
-}
-
-function queueVisibleRead(element: Element) {
-	if (!canReadVisibleRows()) return;
-	visibleRows.add(element);
-	const allowed = allowedReadIds();
-	for (const id of rowIds(element)) {
-		if (allowed.has(id) && !readIds.has(id) && !inflightReadIds.has(id) && !restoredIds.has(id)) pendingReadIds.add(id);
-	}
-	if (pendingReadIds.size === 0) return;
-	window.clearTimeout(readTimer);
-	readTimer = window.setTimeout(() => { void flushVisibleReads(); }, 80);
-}
-
-function refreshObservedRows() {
-	void nextTick(() => {
-		rowObserver?.disconnect();
-		visibleRows.clear();
-		pendingReadIds.clear();
-		window.clearTimeout(readTimer);
-		if (!canReadVisibleRows() || rowObserver == null) return;
-		for (const element of rootEl.value!.querySelectorAll('[data-notification-ids]')) rowObserver.observe(element);
-	});
 }
 
 const MIN_POLLING_INTERVAL = 1000 * 10;
@@ -258,16 +220,11 @@ let isPausingUpdate = false;
 watch(visibility, () => {
 	if (visibility.value === 'hidden') {
 		isPausingUpdate = true;
-		rowObserver?.disconnect();
-		visibleRows.clear();
-		pendingReadIds.clear();
-		window.clearTimeout(readTimer);
 	} else { // 'visible'
 		isPausingUpdate = false;
 		if (isTop()) {
 			releaseQueue();
 		}
-		refreshObservedRows();
 	}
 });
 
@@ -284,15 +241,6 @@ function onNotification(notification: Misskey.entities.Notification) {
 			paginator.enqueue(notification);
 		}
 	}
-}
-
-function onReadNotification(event: { id: string }) {
-	readIds.add(event.id);
-	pendingReadIds.delete(event.id);
-}
-
-function onReadAllNotifications(event: { ids: string[] }) {
-	for (const id of event.ids) onReadNotification({ id });
 }
 
 function withinLoadedBoundary(notification: Misskey.entities.Notification): boolean {
@@ -366,7 +314,6 @@ async function onNotificationChanged(event: { ids: string[] }) {
 			}
 			const removed = removedPositions.get(id);
 			if (removed != null) {
-				restoredIds.add(id);
 				restorePosition(current, removed);
 				removedPositions.delete(id);
 				if (!pendingListReconcileIds.has(id)) {
@@ -378,7 +325,6 @@ async function onNotificationChanged(event: { ids: string[] }) {
 				if (!pendingListReconcileIds.has(id)) { const next = new Set(invalidatedIds.value); next.delete(id); invalidatedIds.value = next; }
 				continue;
 			}
-			restoredIds.add(id);
 			const loaded = paginator.items.value as Misskey.entities.Notification[];
 			const index = loaded.findIndex(item => Date.parse(item.createdAt) < Date.parse(current.createdAt));
 			paginator.insertItemAt(current as never, index < 0 ? loaded.length : index);
@@ -431,18 +377,19 @@ onMounted(() => {
 
 	paginator.init();
 	if (typeof IntersectionObserver !== 'undefined') {
-		rowObserver = new IntersectionObserver(entries => {
-			for (const entry of entries) {
-				if (entry.isIntersecting) queueVisibleRead(entry.target);
-				else {
-					visibleRows.delete(entry.target);
-					for (const id of rowIds(entry.target)) pendingReadIds.delete(id);
-				}
-			}
-		}, { threshold: 0.01 });
+		// v-show で隠れたデッキのタブや、KeepAlive で外れたページは画面に交わらない。
+		shellObserver = new IntersectionObserver(entries => {
+			for (const entry of entries) shellOnScreen.value = entry.isIntersecting;
+		});
+		watch(shellElement, (el, previous) => {
+			if (previous != null) shellObserver?.unobserve(previous);
+			if (el != null) shellObserver?.observe(el);
+		}, { immediate: true, flush: 'post' });
 	}
-	watch([displayNotifications, rootEl], refreshObservedRows, { flush: 'post' });
-	watch(() => props.active, refreshObservedRows);
+	watch(() => [
+		$i?.unreadNotificationsCount, $i?.hasUnreadNotification, props.active, visibility.value, shellOnScreen.value,
+		paginator.fetching.value, paginator.error.value,
+	], () => { void markAllReadWhileShown(); }, { immediate: true, flush: 'post' });
 	watch(() => [paginator.fetching.value, paginator.fetchingOlder.value, paginator.fetchingNewer.value], reconcileAfterListFetch, { flush: 'post' });
 
 	if (paginator.computedParams) {
@@ -458,8 +405,6 @@ onMounted(() => {
 		stream.on('_connected_', onReconnected);
 	}
 	connection.on('notificationFlushed', reload);
-	connection.on('readNotification', onReadNotification);
-	connection.on('readAllNotifications', onReadAllNotifications);
 	connection.on('notificationChanged', event => { void onNotificationChanged(event); });
 	globalEvents.on('reloadNotification', reload);
 });
@@ -469,8 +414,7 @@ onUnmounted(() => {
 	if (connection) connection.dispose();
 	if (stream && store.s.realtimeMode) stream.off('_connected_', onReconnected);
 	globalEvents.off('reloadNotification', reload);
-	rowObserver?.disconnect();
-	window.clearTimeout(readTimer);
+	shellObserver?.disconnect();
 	if (scrollContainer != null) {
 		scrollContainer.removeEventListener('scroll', onScrollContainerScroll);
 	}
