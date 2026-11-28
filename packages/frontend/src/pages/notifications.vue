@@ -7,30 +7,37 @@ SPDX-License-Identifier: AGPL-3.0-only
 <PageWithHeader v-model:tab="tab" :actions="headerActions" :tabs="[]" :swipable="true" :notification="notification">
 	<!-- 旗鯖fork: 画面中央上部のピル型タブ (Hataskey UI 統一デザイン) -->
 	<div :class="$style.htkPillTabs">
-		<div :class="$style.htkPillTabsInner">
-			<button v-for="t in headerTabs" :key="t.key" :class="[$style.htkPillTab, { [$style.htkPillTabActive]: tab === t.key }]" @click="tab = t.key">
-				<i v-if="t.icon" :class="t.icon"></i>
-				<span>{{ t.title }}</span>
-			</button>
+		<div :class="$style.htkPillCapsule" data-notification-capsule :data-pull-phase="pullPhase" :data-pull-motion="pullRefresh.motion.value ? true : undefined" :style="pullPhase ? pullRefresh.style.value : undefined">
+			<nav :class="$style.htkPillTabsInner" :aria-label="i18n.ts.notifications" :inert="pullRefresh.state.value.height > 8">
+				<button v-for="t in headerTabs" :key="t.key" type="button" :class="[$style.htkPillTab, { [$style.htkPillTabActive]: tab === t.key }]" :aria-label="t.title" :aria-current="tab === t.key ? 'page' : undefined" @click="tab = t.key">
+					<i v-if="t.icon" :class="t.icon" aria-hidden="true"></i>
+					<span v-if="tab === t.key">{{ t.title }}</span>
+				</button>
+			</nav>
+			<div v-if="useCapsulePull" :class="$style.pullPrompt" role="status" aria-atomic="true">
+				<i v-if="pullPhase" class="ti ti-refresh" :class="$style.pullIcon" aria-hidden="true"></i>
+				<span>{{ pullPrompt }}</span>
+			</div>
 		</div>
 	</div>
-	<div :class="{['_spacer']: !notification }" style="--MI_SPACER-w: 800px;">
+	<div ref="pullTarget" :class="{['_spacer']: !notification }" style="--MI_SPACER-w: 800px;">
 		<div v-if="tab === 'all'">
-			<MkStreamingNotificationsTimeline data-notification-surface :class="[$style.notifications, { [$style.noRadius]: notification }]" :excludeTypes="excludeTypes" :excludeBots="excludeBots"/>
+			<MkStreamingNotificationsTimeline ref="notificationTimeline" data-notification-surface :class="[$style.notifications, { [$style.noRadius]: notification }]" :excludeTypes="excludeTypes" :excludeBots="excludeBots" :pullToRefresh="!useCapsulePull"/>
 		</div>
 		<div v-else-if="tab === 'mentions'">
-			<MkNotesTimeline :paginator="mentionsPaginator" :notification="notification"/>
+			<MkNotesTimeline :paginator="mentionsPaginator" :notification="notification" :pullToRefresh="!useCapsulePull"/>
 		</div>
 		<div v-else-if="tab === 'directNotes'">
-			<MkNotesTimeline :paginator="directNotesPaginator" :notification="true"/>
+			<MkNotesTimeline :paginator="directNotesPaginator" :notification="true" :pullToRefresh="!useCapsulePull"/>
 		</div>
 	</div>
 </PageWithHeader>
 </template>
 
 <script lang="ts" setup>
-import { computed, markRaw, provide, ref } from 'vue';
+import { computed, inject, markRaw, onActivated, onBeforeUnmount, onDeactivated, provide, ref, useTemplateRef, watch } from 'vue';
 import { notificationTypes } from 'cherrypick-js';
+import { getScrollContainer } from '@@/js/scroll.js';
 import MkStreamingNotificationsTimeline from '@/components/MkStreamingNotificationsTimeline.vue';
 import MkNotesTimeline from '@/components/MkNotesTimeline.vue';
 import * as os from '@/os.js';
@@ -42,11 +49,11 @@ import { hataNotificationView, setHataNotificationView } from '@/utility/hatasab
 import { Paginator } from '@/utility/paginator.js';
 import { deviceKind } from '@/utility/device-kind.js';
 import { globalEvents } from '@/events.js';
-import { navbarPullRefreshKey } from '@/utility/navbar-pull-refresh.js';
+import { attachNavbarPullGesture, createNavbarPullRefresh, navbarPullRefreshKey, notificationNavbarPullKey } from '@/utility/navbar-pull-refresh.js';
 import { $i } from '@/i.js';
 import { refreshNotificationUnreadState } from '@/utility/notification-unread-sync.js';
 
-// This page has no visible navbar pull indicator; its timelines own pull refresh.
+// The notification page owns its gesture independently of the timeline navbar.
 provide(navbarPullRefreshKey, null);
 
 const tab = ref('all');
@@ -70,6 +77,38 @@ const props = defineProps<{
 const mentionsPaginator = markRaw(new Paginator('notes/mentions', {
 	limit: 10,
 }));
+
+const pullContext = inject(notificationNavbarPullKey, null);
+const useCapsulePull = computed(() => pullContext?.mobile.value === true && !props.notification);
+const pageActive = ref(true);
+const pullTarget = useTemplateRef<HTMLElement>('pullTarget');
+const notificationTimeline = useTemplateRef<InstanceType<typeof MkStreamingNotificationsTimeline>>('notificationTimeline');
+const pullRefresh = createNavbarPullRefresh(computed(() => pageActive.value && useCapsulePull.value && prefer.r.enablePullToRefresh.value), pullContext?.motion ?? ref(false));
+const pullPhase = computed(() => pullRefresh.active.value ? pullRefresh.state.value.phase : undefined);
+const pullPrompt = computed(() => {
+	if (pullPhase.value === 'refreshing') return i18n.ts.refreshing;
+	if (pullPhase.value === 'ready') return i18n.ts.releaseToRefresh;
+	return pullPhase.value ? i18n.ts.pullDownToRefresh : '';
+});
+
+async function refreshActiveTab() {
+	switch (tab.value) {
+		case 'mentions': await mentionsPaginator.reload(); break;
+		case 'directNotes': await directNotesPaginator.reload(); break;
+		default: await notificationTimeline.value?.reload(); break;
+	}
+}
+
+watch([pullTarget, pullRefresh.enabled, tab], ([target, enabled], _previous, onCleanup) => {
+	if (!target || !enabled) return;
+	const scrollContainer = getScrollContainer(target);
+	if (!scrollContainer) return;
+	const gesture = attachNavbarPullGesture(scrollContainer, scrollContainer, pullRefresh, refreshActiveTab);
+	onCleanup(gesture.dispose);
+}, { flush: 'post' });
+onActivated(() => { pageActive.value = true; });
+onDeactivated(() => { pageActive.value = false; });
+onBeforeUnmount(pullRefresh.dispose);
 
 const directNotesPaginator = markRaw(new Paginator('notes/mentions', {
 	limit: 10,
@@ -191,14 +230,22 @@ definePage(() => !props.notification ? {
 	margin-bottom: 8px;
 }
 
-.htkPillTabsInner {
-	display: inline-flex;
-	gap: 4px;
-	padding: 4px;
+.htkPillCapsule {
+	position: relative;
+	min-width: 0;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding-bottom: var(--navbar-pull-height, 0px);
 	background: var(--MI-page-tabs-background, var(--MI_THEME-panel));
 	border: 1px solid var(--MI_THEME-divider);
 	border-radius: 999px;
-	max-width: 100%;
+	overflow: clip;
+}
+
+.htkPillTabsInner {
+	display: flex;
+	gap: 4px;
+	padding: 4px;
 	overflow-x: auto;
 	-webkit-overflow-scrolling: touch;
 	scrollbar-width: none;
@@ -206,6 +253,40 @@ definePage(() => !props.notification ? {
 	&::-webkit-scrollbar {
 		display: none;
 	}
+}
+
+.htkPillCapsule[data-pull-phase] .htkPillTabsInner {
+	opacity: var(--navbar-pull-nav-opacity, 1);
+	transform: translateY(var(--navbar-pull-shift, 0px));
+}
+
+.pullPrompt {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 0 16px;
+	color: var(--MI_THEME-accent);
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1.5;
+	opacity: var(--navbar-pull-prompt-opacity, 0);
+	pointer-events: none;
+}
+
+.pullIcon {
+	font-size: 19px;
+	transform: rotate(var(--navbar-pull-turn, 0deg));
+}
+
+.htkPillCapsule[data-pull-phase='refreshing'][data-pull-motion='true'] .pullIcon {
+	animation: pullSpin 1.6s linear infinite;
+}
+
+@keyframes pullSpin {
+	to { transform: rotate(calc(var(--navbar-pull-turn, 0deg) + 360deg)); }
 }
 
 .htkPillTab {

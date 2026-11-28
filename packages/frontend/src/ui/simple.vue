@@ -466,7 +466,7 @@ import { pendingApiRequestsCount } from '@/utility/misskey-api.js';
 import { createHataskeyNotificationToasts, getToastDuration, hataskeyNotificationToastsKey, NOTIFICATION_TOAST_DURATION } from '@/utility/hataskey-notification-toast.js';
 import type { HataskeyNavbarNotice } from '@/utility/hataskey-notification-toast.js';
 import MkNotificationToastRing from '@/components/MkNotificationToastRing.vue';
-import { attachNavbarPullGesture, createNavbarPullRefresh, navbarPullRefreshKey } from '@/utility/navbar-pull-refresh.js';
+import { attachNavbarPullGesture, createNavbarPullRefresh, navbarPullRefreshKey, notificationNavbarPullKey } from '@/utility/navbar-pull-refresh.js';
 import { useHataskeyNavbarNotices } from '@/composables/use-hataskey-navbar-notices.js';
 import { attachIOSViewportRecovery } from '@/utility/ios-viewport-recovery.js';
 import MkMobileNavbarSearch from '@/components/MkMobileNavbarSearch.vue';
@@ -1609,6 +1609,11 @@ const newNotesMotionEnabled = computed(() => prefer.r.animation.value && !newNot
 const navbarPullEnabled = computed(() => prefer.r.enablePullToRefresh.value && nativeNavbarVisible.value && !navbarSearchOpen.value && !timelinePickerKind.value);
 const pullRefresh = createNavbarPullRefresh(navbarPullEnabled, newNotesMotionEnabled);
 provide(navbarPullRefreshKey, pullRefresh);
+// 旗鯖fork: スマホの通知画面では、タブのカプセルを引っ張って更新する（上流では別の機能のコミットに入っていた配線）。
+provide(notificationNavbarPullKey, {
+	mobile: computed(() => isNotifPage.value && !isDesktop.value),
+	motion: newNotesMotionEnabled,
+});
 watch([mainRouter.currentRef, tab], () => pullRefresh.reset(), { flush: 'sync' });
 // The shared controller also resets immediately when navbarPullEnabled becomes false.
 const navbarPullPrompt = computed(() => {

@@ -67,6 +67,10 @@ export function createNavbarPullRefresh(enabled: Readonly<Ref<boolean>>, motion:
 }
 export type NavbarPullRefresh = ReturnType<typeof createNavbarPullRefresh>;
 export const navbarPullRefreshKey: InjectionKey<NavbarPullRefresh | null> = Symbol('navbar-pull-refresh');
+export const notificationNavbarPullKey: InjectionKey<{
+	mobile: Readonly<Ref<boolean>>;
+	motion: Readonly<Ref<boolean>>;
+}> = Symbol('notification-navbar-pull');
 
 type NavbarPullGestureOptions = {
 	/** The mobile dock pulls upward and can refresh from any scroll position. */
