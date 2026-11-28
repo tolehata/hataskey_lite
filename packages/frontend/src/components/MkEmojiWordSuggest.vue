@@ -14,6 +14,7 @@ body へ Teleport して position: fixed で置く（投稿ダイアログ・デ
 		:class="[$style.root, variant === 'bubble' ? $style.bubble : $style.strip, density === 'compact' ? $style.compact : density === 'touch' ? $style.touch : null]"
 		:style="rootStyle"
 		:data-side="side"
+		:data-own-theme="theme['--sg-bg'] ? 'true' : undefined"
 		:data-arming="armed ? undefined : 'true'"
 		role="listbox"
 		:aria-label="copy.candidates.replace('{word}', currentWord)"
@@ -74,7 +75,7 @@ body へ Teleport して position: fixed で置く（投稿ダイアログ・デ
 			</template>
 		</div>
 	</div>
-	<div v-if="peek != null" data-peek :class="$style.peek" :style="{ ...theme, left: `${peek.x}px`, bottom: `${peek.bottom}px`, zIndex }">
+	<div v-if="peek != null" data-peek :data-own-theme="theme['--sg-bg'] ? 'true' : undefined" :class="$style.peek" :style="{ ...theme, left: `${peek.x}px`, bottom: `${peek.bottom}px`, zIndex }">
 		<MkCustomEmoji :name="`:${peek.name}:`" :normal="true" :fallbackToImage="true" :class="$style.peekEmoji"/>
 		<b>:{{ peek.name }}:</b>
 	</div>
@@ -229,11 +230,16 @@ onBeforeUnmount(cancelPress);
 
 <style lang="scss" module>
 .root {
+	/* 色はテーマの変数をそのまま使う（ライト・ダークにその場で追従）。UI S の中だけ --sg-* で上書きされる */
+	--sgc-bg: var(--sg-bg, var(--MI_THEME-popup, var(--MI_THEME-panel)));
+	--sgc-fg: var(--sg-fg, var(--MI_THEME-fg));
+	--sgc-accent: var(--sg-accent, var(--MI_THEME-accent));
+	--sgc-line: var(--sg-line, var(--MI_THEME-divider));
 	position: fixed;
 	box-sizing: border-box;
-	color: var(--sg-fg);
-	background: var(--sg-bg);
-	border: 1px solid var(--sg-line);
+	color: var(--sgc-fg);
+	background: var(--sgc-bg);
+	border: 1px solid var(--sgc-line);
 	font-size: 12px;
 	animation: sgIn 140ms ease-out;
 }
@@ -256,12 +262,12 @@ onBeforeUnmount(cancelPress);
 	align-items: center;
 	gap: 4px;
 	white-space: nowrap;
-	color: color-mix(in srgb, var(--sg-fg) 62%, transparent);
+	color: color-mix(in srgb, var(--sgc-fg) 62%, transparent);
 
 	b {
 		font-weight: 600;
-		color: var(--sg-fg);
-		border-bottom: 2px dotted var(--sg-accent);
+		color: var(--sgc-fg);
+		border-bottom: 2px dotted var(--sgc-accent);
 		padding: 0 1px;
 	}
 
@@ -297,14 +303,14 @@ onBeforeUnmount(cancelPress);
 	cursor: pointer;
 	transition: opacity 260ms linear, background-color 120ms, border-color 120ms;
 
-	&:hover { background: color-mix(in srgb, var(--sg-fg) 6%, transparent); }
+	&:hover { background: color-mix(in srgb, var(--sgc-fg) 6%, transparent); }
 
 	&[data-on] {
-		background: color-mix(in srgb, var(--sg-accent) 13%, transparent);
-		border-color: color-mix(in srgb, var(--sg-accent) 55%, transparent);
+		background: color-mix(in srgb, var(--sgc-accent) 13%, transparent);
+		border-color: color-mix(in srgb, var(--sgc-accent) 55%, transparent);
 
 		.emoji { transform: scale(1.18); }
-		.name { color: var(--sg-fg); font-weight: 600; }
+		.name { color: var(--sgc-fg); font-weight: 600; }
 	}
 }
 
@@ -326,7 +332,7 @@ onBeforeUnmount(cancelPress);
 .name {
 	font-size: 12px;
 	white-space: nowrap;
-	color: color-mix(in srgb, var(--sg-fg) 72%, transparent);
+	color: color-mix(in srgb, var(--sgc-fg) 72%, transparent);
 }
 
 .hint {
@@ -337,17 +343,18 @@ onBeforeUnmount(cancelPress);
 	gap: 6px;
 	font-size: 11px;
 	white-space: nowrap;
-	color: color-mix(in srgb, var(--sg-fg) 55%, transparent);
+	color: color-mix(in srgb, var(--sgc-fg) 55%, transparent);
 }
 
 kbd {
 	font-family: inherit;
 	font-size: 10.5px;
 	padding: 0 4px;
-	border: 1px solid color-mix(in srgb, var(--sg-fg) 25%, transparent);
+	border: 1px solid color-mix(in srgb, var(--sgc-fg) 25%, transparent);
 	border-bottom-width: 2px;
 	border-radius: 4px;
-	color: var(--sg-fg);
+	background: color-mix(in srgb, var(--sgc-fg) 6%, transparent);
+	color: var(--sgc-fg);
 }
 
 .close {
@@ -358,11 +365,11 @@ kbd {
 	border: 0;
 	border-radius: 8px;
 	background: none;
-	color: color-mix(in srgb, var(--sg-fg) 55%, transparent);
+	color: color-mix(in srgb, var(--sgc-fg) 55%, transparent);
 	font-size: 16px;
 	cursor: pointer;
 
-	&:hover { background: color-mix(in srgb, var(--sg-fg) 7%, transparent); }
+	&:hover { background: color-mix(in srgb, var(--sgc-fg) 7%, transparent); }
 }
 
 /* 細い帯（デッキ）：名前は選んでいる1つだけ左に出す */
@@ -389,7 +396,7 @@ kbd {
 			text-overflow: ellipsis;
 			font-size: 10.5px;
 			font-weight: 600;
-			color: var(--sg-fg);
+			color: var(--sgc-fg);
 		}
 	}
 }
@@ -432,9 +439,9 @@ kbd {
 		left: var(--tip, 18px);
 		width: 10px;
 		height: 10px;
-		background: var(--sg-bg);
-		border-right: 1px solid var(--sg-line);
-		border-bottom: 1px solid var(--sg-line);
+		background: var(--sgc-bg);
+		border-right: 1px solid var(--sgc-line);
+		border-bottom: 1px solid var(--sgc-line);
 		transform: rotate(45deg);
 	}
 
@@ -443,8 +450,8 @@ kbd {
 		top: -6px;
 		bottom: auto;
 		border: 0;
-		border-left: 1px solid var(--sg-line);
-		border-top: 1px solid var(--sg-line);
+		border-left: 1px solid var(--sgc-line);
+		border-top: 1px solid var(--sgc-line);
 	}
 }
 
@@ -463,9 +470,9 @@ kbd {
 	gap: 12px;
 	padding: 2px 6px 6px;
 	font-size: 11.5px;
-	color: color-mix(in srgb, var(--sg-fg) 60%, transparent);
+	color: color-mix(in srgb, var(--sgc-fg) 60%, transparent);
 
-	b { font-weight: 600; color: var(--sg-fg); }
+	b { font-weight: 600; color: var(--sgc-fg); }
 }
 
 .foot {
@@ -474,20 +481,25 @@ kbd {
 	gap: 10px;
 	margin-top: 6px;
 	padding: 6px 6px 2px;
-	border-top: 1px solid var(--sg-line);
+	border-top: 1px solid var(--sgc-line);
 	font-size: 11px;
-	color: color-mix(in srgb, var(--sg-fg) 55%, transparent);
+	color: color-mix(in srgb, var(--sgc-fg) 55%, transparent);
 }
 
 .peek {
+	/* 色はテーマの変数をそのまま使う（ライト・ダークにその場で追従）。UI S の中だけ --sg-* で上書きされる */
+	--sgc-bg: var(--sg-bg, var(--MI_THEME-popup, var(--MI_THEME-panel)));
+	--sgc-fg: var(--sg-fg, var(--MI_THEME-fg));
+	--sgc-accent: var(--sg-accent, var(--MI_THEME-accent));
+	--sgc-line: var(--sg-line, var(--MI_THEME-divider));
 	position: fixed;
 	width: 100px;
 	box-sizing: border-box;
 	padding: 10px 8px 8px;
-	border: 1px solid var(--sg-line);
+	border: 1px solid var(--sgc-line);
 	border-radius: 14px;
-	background: var(--sg-bg);
-	color: var(--sg-fg);
+	background: var(--sgc-bg);
+	color: var(--sgc-fg);
 	box-shadow: 0 12px 30px rgb(0 0 0 / 18%);
 	text-align: center;
 	pointer-events: none;
@@ -501,6 +513,20 @@ kbd {
 	height: 72px;
 	margin: 0 auto 4px;
 	font-size: 72px;
+}
+
+/* 旗鯖fork: Hataskey UI のすりガラスが有効なら、上下のナビと同じ式で透過率（simpleUi.glassUiCardOpacity →
+   --htk-glass-card-opacity）を反映する。UI S の中（自前の色を持つとき）は UI S の色のまま */
+:global(html.hataGlassUi) .root:not([data-own-theme]),
+:global(html.hataGlassUi) .peek:not([data-own-theme]) {
+	background: color-mix(in srgb, color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panel)) var(--htk-glass-card-opacity, 55%), transparent);
+	-webkit-backdrop-filter: blur(22px) saturate(1.5);
+	backdrop-filter: blur(22px) saturate(1.5);
+}
+
+/* 吹き出しの口もガラス面と同じ色にする（ぼかしは本体に任せる） */
+:global(html.hataGlassUi) .bubble:not([data-own-theme])::before {
+	background: color-mix(in srgb, color-mix(in srgb, var(--MI_THEME-accent) 12%, var(--MI_THEME-panel)) var(--htk-glass-card-opacity, 55%), transparent);
 }
 
 @keyframes sgIn {

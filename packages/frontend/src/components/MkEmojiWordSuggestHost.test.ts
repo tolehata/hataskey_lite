@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: AGPL-3.0-only
  */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref } from 'vue';
 
@@ -107,7 +109,7 @@ describe('MkEmojiWordSuggestHost', () => {
 		expect(touchOff.stub()).toBeNull();
 	});
 
-	test('readEmojiWordSuggestTheme は UI S の色を優先し、無ければ Misskey のテーマ色', () => {
+	test('readEmojiWordSuggestTheme は UI S の中だけ UI S の色を写し、それ以外は何も写さない（テーマの変数をそのまま使ってライト・ダークに追従する）', () => {
 		const hk = window.document.createElement('div');
 		hk.style.setProperty('--hk3-bg', '#111111');
 		hk.style.setProperty('--MI_THEME-panel', '#222222');
@@ -121,6 +123,19 @@ describe('MkEmojiWordSuggestHost', () => {
 		window.document.body.append(mk);
 		cleanup.push(() => { hk.remove(); mk.remove(); });
 		expect(readEmojiWordSuggestTheme(hk)).toMatchObject({ '--sg-bg': '#111111', '--sg-accent': '#e56b0a' });
-		expect(readEmojiWordSuggestTheme(mk)).toEqual({ '--sg-bg': '#222222', '--sg-fg': '#333333', '--sg-accent': '#3d98c9', '--sg-line': 'rgba(0, 0, 0, 0.1)' });
+		expect(readEmojiWordSuggestTheme(mk)).toEqual({});
+	});
+
+	test('帯・吹き出しの色はテーマの変数と Hataskey UI の透過率（--htk-glass-card-opacity）から作る', () => {
+		const sfc = readFileSync(resolve(process.cwd(), 'src/components/MkEmojiWordSuggest.vue'), 'utf8');
+		const style = sfc.match(/<style[^>]*>([\s\S]*)<\/style>/)![1];
+		// 既定は Misskey のテーマ変数（開いたときの値を写さない＝ライト・ダークの切り替えにその場で追従）
+		expect(style).toMatch(/--sgc-bg:\s*var\(--sg-bg,\s*var\(--MI_THEME-popup/);
+		expect(style).toMatch(/--sgc-fg:\s*var\(--sg-fg,\s*var\(--MI_THEME-fg\)\)/);
+		expect(style).toMatch(/--sgc-accent:\s*var\(--sg-accent,\s*var\(--MI_THEME-accent\)\)/);
+		// すりガラスが有効なら、ナビと同じ式で透過率を反映する
+		expect(style).toMatch(/html\.hataGlassUi\)[^{]*\{[^}]*--htk-glass-card-opacity/);
+		// 色を直接書いた箇所（#fff の混色など）は残さない
+		expect(style).not.toMatch(/#fff\b/);
 	});
 });
