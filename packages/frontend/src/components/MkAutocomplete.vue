@@ -20,14 +20,13 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<span class="name">{{ hashtag }}</span>
 		</li>
 	</ol>
-	<ol v-else-if="type === 'emoji' || type === 'emojiComplete' && emojis.length > 0" ref="suggests" :class="$style.list">
-		<li v-for="emoji in emojis" :key="emoji.emoji" :class="$style.item" tabindex="-1" @click="complete(type, emoji.emoji)" @keydown="onKeydown">
+	<!-- 旗鯖fork: 「:」で探す絵文字の一覧。左に絵文字、名前（一致した所を太字）、別名で当たったときは右に別名（emoji-suggest/DESIGN.md §4-6） -->
+	<ol v-else-if="type === 'emoji' || type === 'emojiComplete' && emojis.length > 0" ref="suggests" :class="[$style.list, $style.emojiList]">
+		<li v-for="emoji in emojis" :key="emoji.emoji" :class="[$style.item, $style.emojiItem]" tabindex="-1" @click="complete(type, emoji.emoji)" @keydown="onKeydown">
 			<MkCustomEmoji v-if="'isCustomEmoji' in emoji && emoji.isCustomEmoji" :name="emoji.emoji" :class="$style.emoji" :fallbackToImage="true"/>
 			<MkEmoji v-else :emoji="emoji.emoji" :class="$style.emoji"/>
-			<!-- eslint-disable-next-line vue/no-v-html -->
-			<span v-if="q != null && typeof q === 'string'" :class="$style.emojiName" v-html="sanitizeHtml(emoji.name.replace(q, `<b>${q}</b>`))"></span>
-			<span v-else v-text="emoji.name"></span>
-			<span v-if="emoji.aliasOf" :class="$style.emojiAlias">({{ emoji.aliasOf }})</span>
+			<span :class="$style.emojiName">{{ splitAutocompleteHighlight(emoji.aliasOf ?? emoji.name, q).before }}<b>{{ splitAutocompleteHighlight(emoji.aliasOf ?? emoji.name, q).match }}</b>{{ splitAutocompleteHighlight(emoji.aliasOf ?? emoji.name, q).after }}</span>
+			<span v-if="emoji.aliasOf" :class="$style.emojiAlias">{{ emoji.name }}</span>
 		</li>
 	</ol>
 	<ol v-else-if="type === 'mfmTag' && mfmTags.length > 0" ref="suggests" :class="$style.list">
@@ -50,7 +49,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 
 <script lang="ts">
 import { markRaw, ref, useTemplateRef, computed, onUpdated, onMounted, onBeforeUnmount, nextTick, watch } from 'vue';
-import sanitizeHtml from 'sanitize-html';
 import { emojilist, getEmojiName } from '@@/js/emojilist.js';
 import { char2twemojiFilePath, char2fluentEmojiFilePath } from '@@/js/emoji-base.js';
 import { MFM_TAGS, MFM_PARAMS, HTML_TAGS } from '@@/js/const.js';
@@ -171,6 +169,8 @@ export default {
 </script>
 
 <script lang="ts" setup generic="T extends keyof CompleteInfo">
+import { autocompletePosition, splitAutocompleteHighlight } from '@/utility/autocomplete-position.js';
+
 type PropsType<T extends keyof CompleteInfo> = {
 	type: T;
 	q: CompleteInfo[T]['query'];
@@ -222,18 +222,19 @@ function complete<T extends keyof CompleteInfo>(type: T, value: CompleteInfo[T][
 
 function setPosition() {
 	if (!rootEl.value) return;
-	if (props.x + rootEl.value.offsetWidth > window.innerWidth) {
-		rootEl.value.style.left = (window.innerWidth - rootEl.value.offsetWidth) + 'px';
-	} else {
-		rootEl.value.style.left = `${props.x}px`;
-	}
-	if (props.y + rootEl.value.offsetHeight > window.innerHeight) {
-		rootEl.value.style.top = (props.y - rootEl.value.offsetHeight) + 'px';
-		rootEl.value.style.marginTop = '0';
-	} else {
-		rootEl.value.style.top = props.y + 'px';
-		rootEl.value.style.marginTop = 'calc(1em + 8px)';
-	}
+	// 旗鯖fork: 絵文字の一覧はカーソルの上に出す（autocomplete-position.ts）
+	const pos = autocompletePosition({
+		type: props.type,
+		x: props.x,
+		y: props.y,
+		width: rootEl.value.offsetWidth,
+		height: rootEl.value.offsetHeight,
+		innerWidth: window.innerWidth,
+		innerHeight: window.innerHeight,
+	});
+	rootEl.value.style.left = `${pos.left}px`;
+	rootEl.value.style.top = `${pos.top}px`;
+	rootEl.value.style.marginTop = pos.below ? 'calc(1em + 8px)' : '0';
 }
 
 function exec() {
@@ -532,5 +533,40 @@ onBeforeUnmount(() => {
 .emojiAlias {
 	flex-shrink: 9999999;
 	margin: 0 0 0 8px;
+}
+
+/* 旗鯖fork: 「:」で探す絵文字の一覧（emoji-suggest-mock.html の .sg.list に合わせる） */
+.emojiList {
+	padding: 4px;
+	max-height: 196px;
+}
+
+.emojiItem {
+	gap: 10px;
+	padding: 5px 8px;
+	border-radius: 8px;
+
+	.emoji {
+		width: 26px !important;
+		height: 26px !important;
+		margin: 0 !important;
+		font-size: 22px !important;
+	}
+
+	.emojiName {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		font-size: 13px;
+
+		b { color: var(--MI_THEME-accent); font-weight: 700; }
+	}
+
+	.emojiAlias {
+		margin: 0;
+		font-size: 11px;
+		opacity: .6;
+	}
 }
 </style>
