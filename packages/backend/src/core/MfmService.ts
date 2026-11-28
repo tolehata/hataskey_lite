@@ -15,7 +15,7 @@ import { normalizeQuoteUrl } from '@/misc/ap-quote.js';
 import type { IMentionedRemoteUsers } from '@/models/Note.js';
 import { bindThis } from '@/decorators.js';
 import type { DefaultTreeAdapterMap } from 'parse5';
-import type * as mfm from 'mfc-js';
+import type * as mfm from 'mfm-js';
 
 const treeAdapter = parse5.defaultTreeAdapter;
 type Node = DefaultTreeAdapterMap['node'];

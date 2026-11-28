@@ -4,7 +4,7 @@
  */
 
 import { h, provide } from 'vue';
-import * as mfm from 'mfc-js';
+import * as mfm from 'mfm-js';
 import * as Misskey from 'cherrypick-js';
 import temml from 'temml/dist/temml.mjs';
 import { host } from '@@/js/config.js';

@@ -343,7 +343,7 @@ import { ref as vueRef } from 'vue';
 
 <script lang="ts" setup>
 import { computed, inject, onMounted, onUnmounted, ref, useTemplateRef, watch, provide } from 'vue';
-import * as mfm from 'mfc-js';
+import * as mfm from 'mfm-js';
 import * as Misskey from 'cherrypick-js';
 import { isLink } from '@@/js/is-link.js';
 import { shouldCollapsed, shouldMfmCollapsed } from '@@/js/collapsed.js';
