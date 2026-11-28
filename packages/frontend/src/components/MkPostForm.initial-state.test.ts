@@ -65,7 +65,7 @@ describe('explicit full composer initial state', () => {
 
 describe('direct reply standard-form fallback', () => {
 	it.each(['author', 'me'])('hydrates the original audience asynchronously for a reply to %s', async authorId => {
-		const reply = { id: 'direct', visibility: 'specified', userId: authorId, visibleUserIds: ['me', authorId, 'recipient'] } as NonNullable<PostFormProps['reply']>;
+		const reply = { id: 'direct', visibility: 'specified', userId: authorId, user: { id: authorId }, visibleUserIds: ['me', authorId, 'recipient'] } as NonNullable<PostFormProps['reply']>;
 		const inheritance = ast.statements.find(node => ts.isIfStatement(node) && node.expression.getText(ast).startsWith("replyTargetNote.value && ['home', 'followers', 'specified']"));
 		expect(inheritance).toBeDefined();
 		const visibility = ref('public');
@@ -75,15 +75,19 @@ describe('direct reply standard-form fallback', () => {
 		const visibleUsers = visibleRecipients.users;
 		const context = {
 			replyTargetNote: ref(reply), visibility, $i: { id: 'me' }, visibleRecipients,
+			pushVisibleUser: (user: Misskey.entities.UserLite) => visibleRecipients.add(user),
 		};
 		const compiled = ts.transpileModule(inheritance!.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText;
 		runInNewContext(compiled, context);
 		expect(visibility.value).toBe('specified');
-		expect(visibleUsers.value).toEqual([]);
+		// 他人への返信では、相手を取得完了前から宛先に入れておく。
+		expect(visibleUsers.value.map(user => user.id)).toEqual(authorId === 'me' ? [] : ['author']);
 		const recipientIds = authorId === 'me' ? ['recipient'] : ['author', 'recipient'];
+		// 既に宛先へ入れた相手は取得し直さず、残りの宛先だけを取得する。
+		const fetchedIds = ['recipient'];
 		expect(visibleRecipients.ready.value).toBe(false);
-		expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('users/show', { userIds: recipientIds });
-		pending.get('recipients')!(recipientIds.map(id => ({ id }) as Misskey.entities.UserDetailed));
+		expect(misskeyApi).toHaveBeenCalledExactlyOnceWith('users/show', { userIds: fetchedIds });
+		pending.get('recipients')!(fetchedIds.map(id => ({ id }) as Misskey.entities.UserDetailed));
 		await Promise.resolve();
 		expect(visibleUsers.value.map(user => user.id).sort()).toEqual(recipientIds);
 		expect(visibleRecipients.ready.value).toBe(true);
