@@ -9,9 +9,10 @@ import * as Redis from 'ioredis';
 import { In, IsNull, Not } from 'typeorm';
 import { EmojiEntityService } from '@/core/entities/EmojiEntityService.js';
 import { GlobalEventService } from '@/core/GlobalEventService.js';
+import type { GlobalEvents } from '@/core/GlobalEventService.js';
 import { IdService } from '@/core/IdService.js';
 import { ModerationLogService } from '@/core/ModerationLogService.js';
-import { UtilityService } from '@/core/UtilityService.js';
+import { normalizeEmojiHost } from '@/misc/normalize-emoji-host.js';
 import { bindThis } from '@/decorators.js';
 import { DI } from '@/di-symbols.js';
 import type { Config } from '@/config.js';
@@ -27,7 +28,7 @@ import { InternalStorageService } from '@/core/InternalStorageService.js';
 import Logger from '@/logger.js';
 import { LoggerService } from './LoggerService.js';
 
-const parseEmojiStrRegexp = /^([-\w]+)(?:@([\w.-]+))?$/;
+const parseEmojiStrRegexp = /^([\w+-]+)(?:@([^@]+))?$/;
 
 export const fetchEmojisHostTypes = [
 	'local',
@@ -70,6 +71,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	private emojisCache: MemoryKVCache<MiEmoji | null>;
 	public localEmojisCache: RedisSingleCache<Map<string, MiEmoji>>;
 	private readonly logger: Logger;
+	private remoteEmojiCacheRevision = 0;
 
 	constructor(
 		@Inject(DI.meta)
@@ -91,7 +93,6 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		@Inject(DI.usersRepository)
 		private usersRepository: UsersRepository,
 
-		private utilityService: UtilityService,
 		private idService: IdService,
 		private emojiEntityService: EmojiEntityService,
 		private moderationLogService: ModerationLogService,
@@ -101,6 +102,8 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		private internalStorageService: InternalStorageService,
 		@Inject(DI.config)
 		private config: Config,
+		@Inject(DI.redisForSub)
+		private redisForSub: Redis.Redis,
 	) {
 		this.emojisCache = new MemoryKVCache<MiEmoji | null>(1000 * 60 * 60 * 12); // 12h
 
@@ -118,6 +121,33 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		});
 
 		this.logger = loggerService.getLogger('customEmojiService');
+		this.redisForSub.on('message', this.onMessage);
+		this.redisForSub.on('ready', this.resetRemoteEmojiCache);
+	}
+
+	private invalidateRemoteEmoji(name: string, host: string) {
+		this.remoteEmojiCacheRevision++;
+		this.emojisCache.delete(`${name} ${host}`);
+	}
+
+	@bindThis
+	private onMessage(_: string, data: string) {
+		const event = JSON.parse(data);
+		if (event.channel !== 'internal') return;
+		const { type, body } = event.message as GlobalEvents['internal']['payload'];
+		if (type === 'remoteEmojiUpdated') this.invalidateRemoteEmoji(body.name, body.host);
+	}
+
+	@bindThis
+	private resetRemoteEmojiCache() {
+		// Pub/sub invalidations are not replayed after a Redis disconnect.
+		this.remoteEmojiCacheRevision++;
+		for (const [key] of this.emojisCache.entries) this.emojisCache.delete(key);
+	}
+
+	public notifyRemoteEmojiUpdated(name: string, host: string) {
+		this.invalidateRemoteEmoji(name, host);
+		this.globalEventService.publishInternalEvent('remoteEmojiUpdated', { name, host });
 	}
 
 	@bindThis
@@ -467,19 +497,6 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	}
 
 	@bindThis
-	private normalizeHost(src: string | undefined, noteUserHost: string | null): string | null {
-		// クエリに使うホスト
-		let host = src === '.' ? null	// .はローカルホスト (ここがマッチするのはリアクションのみ)
-			: src === undefined ? noteUserHost	// ノートなどでホスト省略表記の場合はローカルホスト (ここがリアクションにマッチすることはない)
-			: this.utilityService.isSelfHost(src) ? null	// 自ホスト指定
-			: (src || noteUserHost);	// 指定されたホスト || ノートなどの所有者のホスト (こっちがリアクションにマッチすることはない)
-
-		host = this.utilityService.toPunyNullable(host);
-
-		return host;
-	}
-
-	@bindThis
 	public parseEmojiStr(emojiName: string, noteUserHost: string | null) {
 		const match = emojiName.match(parseEmojiStrRegexp);
 		if (!match) return { name: null, host: null };
@@ -487,7 +504,9 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		const name = match[1];
 
 		// ホスト正規化
-		const host = this.utilityService.toPunyNullable(this.normalizeHost(match[2], noteUserHost));
+		const explicitHost = match.at(2);
+		const host = normalizeEmojiHost(explicitHost ?? noteUserHost);
+		if (explicitHost != null && host != null && host === normalizeEmojiHost(this.config.host)) return { name, host: null };
 
 		return { name, host };
 	}
@@ -504,15 +523,20 @@ export class CustomEmojiService implements OnApplicationShutdown {
 		if (name == null) return null;
 		if (host == null) return null;
 
-		const queryOrNull = async () => (await this.emojisRepository.findOneBy({
-			name,
-			host,
-		})) ?? null;
-
-		const emoji = await this.emojisCache.fetch(`${name} ${host}`, queryOrNull);
+		const key = `${name} ${host}`;
+		let emoji = this.emojisCache.get(key);
+		if (emoji === undefined) {
+			const revision = this.remoteEmojiCacheRevision;
+			emoji = await this.emojisRepository.findOneBy({ name, host });
+			// A lookup that overlapped an invalidation must not restore the old URL.
+			if (revision === this.remoteEmojiCacheRevision) this.emojisCache.set(key, emoji);
+		}
 
 		if (emoji == null) return null;
-		return emoji.publicUrl || emoji.originalUrl; // || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
+		const url = emoji.publicUrl || emoji.originalUrl; // || emoji.originalUrl してるのは後方互換性のため（publicUrlはstringなので??はだめ）
+		// 上流 2026.11.1: 過去に保存された相対URLなどはクライアントで自サーバーのパスとして解釈されてしまうため返さない
+		if (!/^https?:\/\//i.test(url)) return null;
+		return url;
 	}
 
 	/**
@@ -521,7 +545,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	@bindThis
 	public async populateEmojis(emojiNames: string[], noteUserHost: string | null): Promise<Record<string, string>> {
 		const emojis = await Promise.all(emojiNames.map(x => this.populateEmoji(x, noteUserHost)));
-		const res = {} as Record<string, string>;
+		const res: Record<string, string> = Object.create(null);
 		for (let i = 0; i < emojiNames.length; i++) {
 			const resolvedEmoji = emojis[i];
 			if (resolvedEmoji != null) {
@@ -536,11 +560,12 @@ export class CustomEmojiService implements OnApplicationShutdown {
 	 */
 	@bindThis
 	public async prefetchEmojis(emojis: { name: string; host: string | null; }[]): Promise<void> {
+		const revision = this.remoteEmojiCacheRevision;
 		const notCachedEmojis = emojis.filter(emoji => this.emojisCache.get(`${emoji.name} ${emoji.host}`) == null);
 		const emojisQuery: any[] = [];
 		const hosts = new Set(notCachedEmojis.map(e => e.host));
 		for (const host of hosts) {
-			if (host == null) continue;
+			if (!host) continue;
 			emojisQuery.push({
 				name: In(notCachedEmojis.filter(e => e.host === host).map(e => e.name)),
 				host: host,
@@ -550,6 +575,7 @@ export class CustomEmojiService implements OnApplicationShutdown {
 			where: emojisQuery,
 			select: { name: true, host: true, originalUrl: true, publicUrl: true },
 		}) : [];
+		if (revision !== this.remoteEmojiCacheRevision) return;
 		for (const emoji of _emojis) {
 			this.emojisCache.set(`${emoji.name} ${emoji.host}`, emoji);
 		}
@@ -721,6 +747,8 @@ export class CustomEmojiService implements OnApplicationShutdown {
 
 	@bindThis
 	public dispose(): void {
+		this.redisForSub.off('message', this.onMessage);
+		this.redisForSub.off('ready', this.resetRemoteEmojiCache);
 		this.emojisCache.dispose();
 	}
 

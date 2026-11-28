@@ -57,10 +57,11 @@ function fixture(source: Partial<MiDriveFile> | null = {}) {
 	const service = new CustomEmojiService(
 		{} as never, { set: vi.fn().mockResolvedValue('OK') } as never,
 		emojis as never, files as never, notes as never, users as never,
-		{} as never, { gen: vi.fn(() => 'emoji-id') } as never,
+		{ gen: vi.fn(() => 'emoji-id') } as never,
 		entity as never, { log: vi.fn() } as never, events as never, drive as never,
 		{ getLogger: vi.fn(() => logger) } as never, storage as never,
 		{ maxFileSize: 16 } as never,
+		{ on: vi.fn(), off: vi.fn() } as never,
 	);
 	services.push(service);
 	const add = () => service.add({
