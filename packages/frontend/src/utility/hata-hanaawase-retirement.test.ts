@@ -16,7 +16,9 @@ const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value
 function filesIn(directory: string): string[] {
 	return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
 		const path = resolve(directory, entry.name);
-		return entry.isDirectory() ? filesIn(path) : [path];
+		// node_modules is a local tool cache (git-ignored), not archived content.
+		if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : filesIn(path);
+		return [path];
 	});
 }
 
