@@ -6701,6 +6701,10 @@ export interface Locale extends ILocale {
     };
     "_settings": {
         /**
+         * URLプレビューの埋め込みプレイヤーを自動再生
+         */
+        "autoplayEmbededPlayerOfUrlPreview": string;
+        /**
          * Hataskey Liteの独自機能、パッチ、UIに関する設定を行えます。
          */
         "cherrypickBanner": string;

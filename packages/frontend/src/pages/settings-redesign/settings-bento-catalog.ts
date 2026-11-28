@@ -206,6 +206,7 @@ export const bentoPreferencePlacements = {
 	'alwaysConfirmFollow': 'advanced.section0',
 	'alwaysShowCw': 'timeline.section2',
 	'animatedMfm': 'access.section0',
+	'autoplayEmbededPlayerOfUrlPreview': 'access.section0',
 	'animation': 'access.section0',
 	'autoLoadMoreConversation': 'advanced.section1',
 	'autoLoadMoreReplies': 'advanced.section1',

@@ -126,9 +126,9 @@ describe('redesigned preferences search index', () => {
 		}
 	});
 	test('legacy and new preference controls are each materialized exactly once', () => {
-		expect(preferenceControls).toHaveLength(108);
+		expect(preferenceControls).toHaveLength(109);
 		expect(preferenceAuxiliaryControls).toHaveLength(18);
-		expect(settingsInventoryKeys).toHaveLength(126);
+		expect(settingsInventoryKeys).toHaveLength(127);
 		const merged = mergeRedesignedPreferenceSearchItems(generatedLegacyControls());
 		const preferenceDescriptors = merged.filter(item => item.route === '/settings/preferences');
 		expect(preferenceDescriptors).toHaveLength(settingsInventoryKeys.length);
@@ -344,7 +344,7 @@ describe('redesigned preferences search index', () => {
 		source.relatedIds = source.related.map(relation => relation.stableId);
 		source.relatedTotal = beforeTotal + 1;
 		suppressLegacyPreferenceSearchMarkers(catalog);
-		expect(markers).toHaveLength(126);
+		expect(markers).toHaveLength(127);
 		for (const descriptor of markers) {
 			expect(descriptor.searchable).toBe(false);
 			expect(descriptor.related).toEqual([]);

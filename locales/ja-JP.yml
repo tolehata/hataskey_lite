@@ -1684,6 +1684,7 @@ _emojiPalette:
   paletteForReaction: "リアクションで使用するパレット"
 
 _settings:
+  autoplayEmbededPlayerOfUrlPreview: "URLプレビューの埋め込みプレイヤーを自動再生"
   cherrypickBanner: "Hataskey Liteの独自機能、パッチ、UIに関する設定を行えます。"
   driveBanner: "ドライブの管理と設定、使用量の確認、ファイルをアップロードする際の設定を行えます。"
   pluginBanner: "プラグインを利用するとクライアントの機能を拡張することができます。プラグインのインストール、個別の設定と管理が行えます。"

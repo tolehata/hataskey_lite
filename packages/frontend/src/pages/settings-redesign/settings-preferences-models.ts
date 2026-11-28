@@ -81,6 +81,7 @@ export function createSettingsPreferenceModels(): SettingsPreferenceModels {
 		alwaysConfirmFollow: unknownRef(prefer.model('alwaysConfirmFollow')),
 		alwaysShowCw: unknownRef(prefer.model('alwaysShowCw')),
 		animatedMfm: unknownRef(prefer.model('animatedMfm')),
+		autoplayEmbededPlayerOfUrlPreview: unknownRef(prefer.model('autoplayEmbededPlayerOfUrlPreview')),
 		animation: unknownRef(prefer.model('animation', value => !value, value => !value)),
 		autoLoadMoreConversation: unknownRef(prefer.model('autoLoadMoreConversation')),
 		autoLoadMoreReplies: unknownRef(prefer.model('autoLoadMoreReplies')),

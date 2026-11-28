@@ -30,6 +30,7 @@ export type PreferenceControlKind = 'switch' | 'select' | 'range' | 'radios' | '
 /** Legacy MkPreferenceContainer keys plus controls owned by the new settings. */
 export const preferenceContainerKeys = [
 	'advancedMfm', 'allMediaNoteCollapse', 'alwaysConfirmFollow', 'alwaysShowCw', 'animatedMfm', 'animation',
+	'autoplayEmbededPlayerOfUrlPreview',
 	'autoLoadMoreConversation', 'autoLoadMoreReplies', 'chat.sendOnEnter', 'chat.showSenderName',
 	'collapseDefault', 'collapseLongNoteContent', 'collapseRenotes', 'collapseReplies', 'confirmOnReact',
 	'confirmWhenRevealingSensitiveMedia', 'contextMenu', 'defaultFollowWithReplies', 'defaultNoteLocalOnly',
@@ -86,6 +87,7 @@ const placements: Readonly<Record<PreferenceContainerKey, Placement>> = {
 	advancedMfm: { destinationId: 'display-general' }, allMediaNoteCollapse: { destinationId: 'cherrypick-display' },
 	alwaysConfirmFollow: { destinationId: 'misskey-general' }, alwaysShowCw: { destinationId: 'cherrypick-display' },
 	animatedMfm: { destinationId: 'misskey-accessibility' }, animation: { destinationId: 'misskey-accessibility' },
+	autoplayEmbededPlayerOfUrlPreview: { destinationId: 'misskey-accessibility' },
 	autoLoadMoreConversation: { destinationId: 'cherrypick-display' }, autoLoadMoreReplies: { destinationId: 'cherrypick-display' },
 	'chat.sendOnEnter': { destinationId: 'timeline-chat' }, 'chat.showSenderName': { destinationId: 'timeline-chat' },
 	collapseDefault: { destinationId: 'cherrypick-display' }, collapseLongNoteContent: { destinationId: 'cherrypick-display' },
@@ -175,6 +177,7 @@ const labelValues: Readonly<Record<PreferenceContainerKey, string>> = {
 	alwaysShowCw: i18n.ts.alwaysShowCw,
 	animatedMfm: i18n.ts.enableAnimatedMfm,
 	animation: i18n.ts.reduceUiAnimation,
+	autoplayEmbededPlayerOfUrlPreview: i18n.ts._settings.autoplayEmbededPlayerOfUrlPreview,
 	autoLoadMoreConversation: i18n.ts.autoLoadMoreConversation,
 	autoLoadMoreReplies: i18n.ts.autoLoadMoreReplies,
 	'chat.sendOnEnter': i18n.ts._settings._chat.sendOnEnter,
