@@ -7,7 +7,6 @@ import RE2 from 're2';
 import * as mfm from 'mfm-js';
 import { Inject, Injectable } from '@nestjs/common';
 import ms from 'ms';
-import { JSDOM } from 'jsdom';
 import { extractCustomEmojisFromMfm } from '@/misc/extract-custom-emojis-from-mfm.js';
 import { extractHashtags } from '@/misc/extract-hashtags.js';
 import * as Acct from '@/misc/acct.js';
@@ -33,6 +32,7 @@ import { HttpRequestService } from '@/core/HttpRequestService.js';
 import type { Config } from '@/config.js';
 import { AvatarDecorationService } from '@/core/AvatarDecorationService.js';
 import { notificationRecieveConfig } from '@/models/json-schema/user.js';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
 import { ApiLoggerService } from '../../ApiLoggerService.js';
 import { ApiError } from '../../error.js';
 
@@ -587,16 +587,17 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 		try {
 			const html = await this.httpRequestService.getHtml(url);
 
-			const { window } = new JSDOM(html);
-			const doc: Document = window.document;
+			// 旗鯖fork: 上流 2026.11.1 のセキュリティ修正に合わせ、JSDOM をやめて parseUntrustedHtml (node-html-parser) で読む。
+			// JSDOM は閉じタグの無い入れ子が続くと処理時間が爆発するため（64KBで十数秒）。
+			const doc = parseUntrustedHtml(html);
 
 			const myLink = `${this.config.url}/@${user.username}`;
 
 			const aEls = Array.from(doc.getElementsByTagName('a'));
 			const linkEls = Array.from(doc.getElementsByTagName('link'));
 
-			const includesMyLink = aEls.some(a => a.href === myLink);
-			const includesRelMeLinks = [...aEls, ...linkEls].some(link => link.rel === 'me' && link.href === myLink);
+			const includesMyLink = aEls.some(a => a.getAttribute('href') === myLink);
+			const includesRelMeLinks = [...aEls, ...linkEls].some(link => (link.getAttribute('rel') ?? '').split(/\s+/).includes('me') && link.getAttribute('href') === myLink);
 
 			if (includesMyLink || includesRelMeLinks) {
 				await this.userProfilesRepository.createQueryBuilder('profile').update()
@@ -607,8 +608,6 @@ export default class extends Endpoint<typeof meta, typeof paramDef> { // eslint-
 					.setParameter('url', url)
 					.execute();
 			}
-
-			window.close();
 		} catch (err) {
 			// なにもしない
 		}

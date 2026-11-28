@@ -5,7 +5,6 @@
 
 import { URL } from 'node:url';
 import { Inject, Injectable } from '@nestjs/common';
-import { JSDOM } from 'jsdom';
 import tinycolor from 'tinycolor2';
 import * as Redis from 'ioredis';
 import type { MiInstance } from '@/models/Instance.js';
@@ -15,7 +14,20 @@ import { LoggerService } from '@/core/LoggerService.js';
 import { HttpRequestService } from '@/core/HttpRequestService.js';
 import { bindThis } from '@/decorators.js';
 import { FederatedInstanceService } from '@/core/FederatedInstanceService.js';
-import type { DOMWindow } from 'jsdom';
+import { parseUntrustedHtml } from '@/misc/parse-untrusted-html.js';
+import type * as htmlParser from 'node-html-parser';
+
+// 旗鯖fork: 上流 2026.11.1 のセキュリティ修正に合わせ、JSDOM をやめて parseUntrustedHtml (node-html-parser) で読む。
+// JSDOM は閉じタグの無い入れ子が続くと処理時間が爆発するため（64KBで十数秒）。
+type HtmlDoc = htmlParser.HTMLElement;
+
+/** link 要素の rel に指定の値が含まれるか（JSDOM の relList.contains 相当） */
+function hasRel(link: HtmlDoc, value: string): boolean {
+	return (link.getAttribute('rel') ?? '').toLowerCase().split(/\s+/).includes(value);
+}
+
+const metadataLockSeconds = 30;
+const metadataLockKey = (host: string) => `fetchInstanceMetadata:mutex:v2:${host}`;
 
 type NodeInfo = {
 	openRegistrations?: unknown;
@@ -40,6 +52,7 @@ type NodeInfo = {
 @Injectable()
 export class FetchInstanceMetadataService {
 	private logger: Logger;
+	private readonly firstDiscoveryWaits = new Map<string, Promise<void>>();
 
 	constructor(
 		private httpRequestService: HttpRequestService,
@@ -58,8 +71,8 @@ export class FetchInstanceMetadataService {
 		this.redisClient.del(`fetchInstanceMetadata:mutex:${host}`);
 
 		return await this.redisClient.set(
-			`fetchInstanceMetadata:mutex:v2:${host}`, '1',
-			'EX', 30, // 30秒したら自動でロック解除 https://github.com/misskey-dev/misskey/issues/13506#issuecomment-1975375395
+			metadataLockKey(host), '1',
+			'EX', metadataLockSeconds,
 			'GET', // 古い値を返す（なかったらnull）
 		);
 	}
@@ -67,17 +80,34 @@ export class FetchInstanceMetadataService {
 	@bindThis
 	// public for test
 	public unlock(host: string): Promise<number> {
-		return this.redisClient.del(`fetchInstanceMetadata:mutex:v2:${host}`);
+		return this.redisClient.del(metadataLockKey(host));
+	}
+
+	private waitForFirstDiscovery(host: string): Promise<void> {
+		const pending = this.firstDiscoveryWaits.get(host);
+		if (pending) return pending;
+		// Only the owner updates the instance and releases the lock. Share one bounded
+		// wait across new users on this host, including when the owner is another worker.
+		const wait = (async () => {
+			for (let i = 0; i < metadataLockSeconds; i++) {
+				await new Promise(resolve => setTimeout(resolve, 1000));
+				if (!await this.redisClient.exists(metadataLockKey(host))) break;
+			}
+		})().finally(() => this.firstDiscoveryWaits.delete(host));
+		this.firstDiscoveryWaits.set(host, wait);
+		return wait;
 	}
 
 	@bindThis
-	public async fetchInstanceMetadata(instance: MiInstance, force = false): Promise<void> {
+	public async fetchInstanceMetadata(instance: MiInstance, force = false, waitForDiscovery = false): Promise<void> {
 		const host = instance.host;
 
 		// finallyでunlockされてしまうのでtry内でロックチェックをしない
 		// （returnであってもfinallyは実行される）
 		if (!force && await this.tryLock(host) === '1') {
-			// 1が返ってきていたらロックされているという意味なので、何もしない
+			if (waitForDiscovery && !instance.softwareName && !instance.infoUpdatedAt) {
+				await this.waitForFirstDiscovery(host);
+			}
 			return;
 		}
 
@@ -182,15 +212,14 @@ export class FetchInstanceMetadataService {
 	}
 
 	@bindThis
-	private async fetchDom(instance: MiInstance): Promise<Document> {
+	private async fetchDom(instance: MiInstance): Promise<HtmlDoc> {
 		this.logger.info(`Fetching HTML of ${instance.host} ...`);
 
 		const url = 'https://' + instance.host;
 
 		const html = await this.httpRequestService.getHtml(url);
 
-		const { window } = new JSDOM(html);
-		const doc = window.document;
+		const doc = parseUntrustedHtml(html);
 
 		return doc;
 	}
@@ -207,12 +236,12 @@ export class FetchInstanceMetadataService {
 	}
 
 	@bindThis
-	private async fetchFaviconUrl(instance: MiInstance, doc: Document | null): Promise<string | null> {
+	private async fetchFaviconUrl(instance: MiInstance, doc: HtmlDoc | null): Promise<string | null> {
 		const url = 'https://' + instance.host;
 
 		if (doc) {
 			// https://github.com/misskey-dev/misskey/pull/8220#issuecomment-1025104043
-			const href = Array.from(doc.getElementsByTagName('link')).reverse().find(link => link.relList.contains('icon'))?.href;
+			const href = Array.from(doc.getElementsByTagName('link')).reverse().find(link => hasRel(link, 'icon'))?.getAttribute('href');
 
 			if (href) {
 				return (new URL(href, url)).href;
@@ -233,7 +262,7 @@ export class FetchInstanceMetadataService {
 	}
 
 	@bindThis
-	private async fetchIconUrl(instance: MiInstance, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
+	private async fetchIconUrl(instance: MiInstance, doc: HtmlDoc | null, manifest: Record<string, any> | null): Promise<string | null> {
 		if (manifest && manifest.icons && manifest.icons.length > 0 && manifest.icons[0].src) {
 			const url = 'https://' + instance.host;
 			return (new URL(manifest.icons[0].src, url)).href;
@@ -247,9 +276,9 @@ export class FetchInstanceMetadataService {
 			// https://github.com/misskey-dev/misskey/pull/8220/files/0ec4eba22a914e31b86874f12448f88b3e58dd5a#r796487559
 			const href =
 				[
-					links.find(link => link.relList.contains('apple-touch-icon-precomposed'))?.href,
-					links.find(link => link.relList.contains('apple-touch-icon'))?.href,
-					links.find(link => link.relList.contains('icon'))?.href,
+					links.find(link => hasRel(link, 'apple-touch-icon-precomposed'))?.getAttribute('href'),
+					links.find(link => hasRel(link, 'apple-touch-icon'))?.getAttribute('href'),
+					links.find(link => hasRel(link, 'icon'))?.getAttribute('href'),
 				]
 					.find(href => href);
 
@@ -262,7 +291,7 @@ export class FetchInstanceMetadataService {
 	}
 
 	@bindThis
-	private async getThemeColor(info: NodeInfo | null, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
+	private async getThemeColor(info: NodeInfo | null, doc: HtmlDoc | null, manifest: Record<string, any> | null): Promise<string | null> {
 		const themeColor = info?.metadata?.themeColor ?? doc?.querySelector('meta[name="theme-color"]')?.getAttribute('content') ?? manifest?.theme_color;
 
 		if (themeColor) {
@@ -274,7 +303,7 @@ export class FetchInstanceMetadataService {
 	}
 
 	@bindThis
-	private async getSiteName(info: NodeInfo | null, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
+	private async getSiteName(info: NodeInfo | null, doc: HtmlDoc | null, manifest: Record<string, any> | null): Promise<string | null> {
 		if (info && info.metadata) {
 			if (typeof info.metadata.nodeName === 'string') {
 				return info.metadata.nodeName;
@@ -299,7 +328,7 @@ export class FetchInstanceMetadataService {
 	}
 
 	@bindThis
-	private async getDescription(info: NodeInfo | null, doc: Document | null, manifest: Record<string, any> | null): Promise<string | null> {
+	private async getDescription(info: NodeInfo | null, doc: HtmlDoc | null, manifest: Record<string, any> | null): Promise<string | null> {
 		if (info && info.metadata) {
 			if (typeof info.metadata.nodeDescription === 'string') {
 				return info.metadata.nodeDescription;
