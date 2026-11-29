@@ -92,6 +92,9 @@ describe('visitor shell on About Hataskey', () => {
 		instance.requireSetup = true;
 		const container = await mount('/', 1440);
 		expect(container.querySelector('.github-corner')).not.toBeNull();
+		// Hataskey Lite: the corner points at the Lite repository, not the original Hataskey account.
+		expect(container.querySelector('.github-corner')?.getAttribute('href')).toBe('https://github.com/tolehata/hataskey_lite');
+		expect(container.querySelector('.github-corner')?.getAttribute('aria-label')).toBe('View the Hataskey Lite source code repository');
 		expect(container.querySelector('[data-visitor-dashboard]')).toBeNull();
 		await navigate('/about-misskey');
 		expect(container.querySelector('.github-corner')).toBeNull();
