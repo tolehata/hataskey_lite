@@ -15,7 +15,7 @@ Hataskeyで動いているサーバーを、データを引き継いだままHat
 
 ## 対象
 
-- 移行元: **Hataskey hata-13.0・hata-13.1**（hata-12.9 もデータベースの形は hata-13.0 と同じなので移行できます）
+- 移行元: **Hataskey hata-13.0・hata-13.1・hata-14.0・hata-14.1**（hata-12.9 もデータベースの形は hata-13.0 と同じなので移行できます）
 - それ以外の版や、Hataskey・Hataskey Liteのどちらにも無いマイグレーションが適用済みのデータベースでは、移行は**何も変更せずに止まります**（下の「止まったとき」）。
 
 ## 移行で起きること
@@ -27,14 +27,15 @@ Hataskeyで動いているサーバーを、データを引き継いだままHat
 
 | 対象 | 内容 |
 |---|---|
-| 機能ごとの表（49） | Hatask・Hatady・HataIgo・フィードバックセンター・地震通知・宴・記録の見守り・プライベートチャンネルの招待とメンバー |
-| 共有の表の列 | ユーザー・プロフィール・サーバー設定・チャンネル・アバターデコレーションに後から足された列（同意の記録、マスコット、ノートの飾り、Hataskの花、支援者の印など） |
+| 機能ごとの表（hata-13.x は49・hata-14.x は50） | Hatask・Hatady・HataIgo・フィードバックセンター・地震通知・宴・記録の見守り・プライベートチャンネルの招待とメンバー（hata-14.x は Hatask のリマインダーの表も） |
+| 共有の表の列 | ユーザー・プロフィール・サーバー設定・チャンネル・アバターデコレーションに後から足された列（同意の記録、マスコット、ノートの飾り、Hataskの花、支援者の印、hata-14.x の HataGoes のカルーセルと絵文字の申請の規約URLなど） |
+| トリガーと関数 | 記録の見守りのトリガー、hata-14.x のサーバー設定に付いた HataFeed の初期プロジェクトを作るトリガーと、それらの関数 |
 | プライベートチャンネル | チャンネルと、その中の投稿。投稿者の投稿数も減らします（これらの投稿は連合していないので、他のサーバーには影響しません） |
-| 実績 | 宴・LTLパンチ・Hatady/Hataskの歓迎の実績（25種類） |
+| 実績 | 宴・LTLパンチ・Hatady/Hataskの歓迎、hata-14.x で増えた絵文字の申請・ノートチャーム・Hataskの犬の実績（28種類） |
 | アバターデコレーション | Hataskの報酬専用だったもの。付けている人からも外します |
 | ロールのポリシー | Liteに無い機能のポリシー（14項目） |
 | ユーザーごとの保存領域（registry） | Hatask・HataIgo・Hatady・マスコット・HataFeed・HataGoes・Hatalyze・UIのお知らせの領域 |
-| マイグレーションの記録 | Hataskeyだけにあった54本の記録 |
+| マイグレーションの記録 | Hataskeyだけにあった記録（hata-13.x は54本・hata-14.x は62本） |
 
 ### 変わるもの
 
@@ -64,7 +65,7 @@ Hataskeyで動いているサーバーを、データを引き継いだままHat
 git describe --tags
 ```
 
-`hata-13.0` または `hata-13.1` と表示されれば、そのまま進めます。古い版のときは、先にHataskeyを hata-13.1 に更新して、普段どおり起動・マイグレーションまで済ませてから移行してください。
+`hata-13.0`・`hata-13.1`・`hata-14.0`・`hata-14.1` のどれかが表示されれば、そのまま進めます。古い版のときは、先にHataskeyを hata-14.1 に更新して、普段どおり起動・マイグレーションまで済ませてから移行してください。
 
 ### 3. ソースをHataskey Liteに切り替える
 
@@ -81,7 +82,7 @@ git branch --set-upstream-to=origin/master master
 git submodule update --init --recursive
 ```
 
-- ⚠️切り替えに `git pull` は使わないでください。Hataskey Liteは hata-13.0 から分かれているため、`git pull` では統合が始まり、hata-13.1 や手を加えたソースでは衝突して途中で止まります。必ず上の `git checkout -B` を使ってください。
+- ⚠️切り替えに `git pull` は使わないでください。Hataskey LiteはHataskeyの履歴から分かれているため、`git pull` では統合が始まり、衝突して途中で止まります。必ず上の `git checkout -B` を使ってください。
 - 最初の `git status` で変更が出る場合は、先に退避してください（`git stash` など）。退避しないと切り替えが止まります。
 - `compose.yml`・`.config/`・`files/`・`db/`・`redis/` は git の管理外なので、切り替えてもそのまま残ります。
 - SSHで取得している場合は、URLを `git@github.com:tolehata/hataskey_lite.git` にします。
@@ -149,7 +150,7 @@ select count(*) from information_schema.tables where table_schema = 'public' and
 SQL
 ```
 
-結果が `0` なら、撤去した機能の表は残っていません（移行前のHataskeyでは `49` になります）。
+結果が `0` なら、撤去した機能の表は残っていません（移行前のHataskeyでは hata-13.x で `49`、hata-14.x で `50` になります）。
 そのあと、ブラウザーでログインし、タイムライン・通知・自分の実績が表示されることを確かめてください。
 
 ### 8. 後片付け（任意）
@@ -167,10 +168,10 @@ Redisに残っている通知のうち、Hataskey Liteに無い機能の通知�
 次のメッセージで止まった場合、データベースは**何も変更されていません**（マイグレーションは全体が1つのトランザクションで、途中で止まると最初からやり直しになります）。
 
 ```text
-hataskey Lite: hata-13.0 にも Lite にも無いマイグレーションが適用済みのため、移行を中止しました（何も変更していません）。
+hataskey Lite: 対応する版(hata-13.0〜hata-14.1)にも Lite にも無いマイグレーションが適用済みのため、移行を中止しました（何も変更していません）。
 ```
 
-メッセージの最後に、知らないマイグレーションの名前が並びます。下の「Hataskeyに戻すとき」の手順でソースだけHataskeyに戻し（データベースの復元は要りません）、hata-13.1 に更新してから、もう一度移行してください。
+メッセージの最後に、知らないマイグレーションの名前が並びます。下の「Hataskeyに戻すとき」の手順でソースだけHataskeyに戻し（データベースの復元は要りません）、hata-14.1 に更新してから、もう一度移行してください。hata-14.1 より新しいHataskeyからは、まだ移行できません。
 
 ## Hataskeyに戻すとき
 
@@ -179,13 +180,13 @@ Hataskey Liteの移行は元に戻せません（`pnpm revert` も止まりま�
 ```bash
 git remote set-url origin https://github.com/tolehata/hataskey.git
 git fetch origin --tags
-git checkout -B master hata-13.0
+git checkout -B master hata-14.1
 git branch --set-upstream-to=origin/master master
 git submodule update --init --recursive
 docker compose build web
 ```
 
-移行元が hata-13.1 だった場合は、`hata-13.0` を `hata-13.1` に読み替えてください。
+`hata-14.1` は、移行元の版（手順2で表示されたもの）に読み替えてください。
 
 データベースを作り直してから復元します（`web` を止めておかないと作り直せません）。
 
@@ -207,3 +208,4 @@ docker compose up -d --force-recreate
 3. 空のデータベースに新しく立てたHataskey Liteと、表・列・索引・制約の一覧を比べる
 
 開発時のリハーサルでは、手順3の比較で差は制約の書き方3件だけでした（`pg_dump` で複製したときに、PostgreSQLが式を書き直すことで生じる表記の違いで、意味は同じです）。
+hata-14.1 のマイグレーションで作ったデータベースを移行したリハーサルでは、マイグレーションの記録・列・索引・制約・関数とトリガーのすべてが、新しく立てたHataskey Liteと一致しました。

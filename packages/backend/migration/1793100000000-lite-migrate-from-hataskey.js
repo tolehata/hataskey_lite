@@ -4,10 +4,10 @@
  */
 
 /*
- * hataskey Lite: Hataskey(hata-13.0)から移行したDBを、Liteで新しく作ったDBと同じ形にそろえる。
+ * hataskey Lite: Hataskey(hata-13.0〜hata-14.1)から移行したDBを、Liteで新しく作ったDBと同じ形にそろえる。
  *   ⚠️Liteで撤去した機能のデータを削除する。元には戻せない（戻すときは移行前のバックアップから復元する）。
  *   ⚠️新しく作ったLiteのDBでは何も起きない（すべて IF EXISTS か、対象0件）。
- *   ⚠️hata-13.0 にも Lite にも無いマイグレーションが適用済みのDBは、何も消さずに止める。
+ *   ⚠️対応する版(hata-13.0〜hata-14.1)にも Lite にも無いマイグレーションが適用済みのDBは、何も消さずに止める。
  *   手順と確認方法の正本は MIGRATION-FROM-HATASKEY.md。
  */
 
@@ -15,7 +15,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// hata-13.0 で適用済みになり、Lite には無いマイグレーション（54本）。移行後に migrations から消す。
+// hata-13.0〜hata-14.1 で適用済みになり、Lite には無いマイグレーション（62本）。移行後に migrations から消す。
+// （hata-13.1 で増えた AutoRenote1793750400000 と hata-14.0 で増えた FixMetaMigratedConfigColumnDefaults1794385801836 は Lite にもある）
 const HATASKEY_ONLY_MIGRATIONS = [
 	'AddFeedbackCenter1783000000000', 'AddFeedbackIssueNumber1783100000000', 'AddFontUploadableFileTypes1788300000000',
 	'AddHataConsentColumns1774000000000', 'AddHataMascotData1783000000000', 'AddHatadintConsent1788900000000',
@@ -35,9 +36,13 @@ const HATASKEY_ONLY_MIGRATIONS = [
 	'HataskRecipeReferenceLinks1790380100000', 'HataskRecipes1790035500000', 'NoteCharm1792886400000',
 	'NoteCharmConsent1793059200000', 'PrivateChannel1783200000000', 'PrivateChannelInvitation1787900000000',
 	'PrivateChannelNoExternalRenote1783300000000', 'RecordModeration1790035300000', 'UtageRevival1790035400000',
+	// hata-14.0 で増えたもの（8本）
+	'FeedbackEmojiTerms1793836800000', 'HatagoesCarousel1794800217102', 'MaterializeHatafeedInitialProject1794800217103',
+	'HataskFlowerFestivalBoost1794800217104', 'HataskReminderCursor1794873600000', 'FeedbackProjectAssignPermission1795478400000',
+	'HataskRsvpReminderCursor1795564800000', 'FeedbackEmojiResubmit1795568400000',
 ];
 
-// 撤去した機能だけが使っていた表（49）。
+// 撤去した機能だけが使っていた表（50）。
 const HATASKEY_ONLY_TABLES = [
 	'channel_invitation', 'channel_member', 'earthquake_notification',
 	'feedback_agree', 'feedback_comment', 'feedback_comment_reaction', 'feedback_emoji_change_request', 'feedback_emoji_request',
@@ -48,7 +53,7 @@ const HATASKEY_ONLY_TABLES = [
 	'hataigo_chat_message', 'hataigo_game',
 	'hatask_cooking_record', 'hatask_drop_ledger', 'hatask_drop_wallet', 'hatask_emotion_analysis', 'hatask_event',
 	'hatask_flower', 'hatask_flower_discovery', 'hatask_flower_festival', 'hatask_flower_harvest', 'hatask_flower_notice',
-	'hatask_flower_participant', 'hatask_flower_request', 'hatask_flower_todo', 'hatask_recipe', 'hatask_record_review', 'hatask_rsvp',
+	'hatask_flower_participant', 'hatask_flower_request', 'hatask_flower_todo', 'hatask_recipe', 'hatask_record_review', 'hatask_reminder_cursor', 'hatask_rsvp',
 	'record_moderation_operation', 'record_moderation_tombstone', 'utage_session',
 ];
 
@@ -56,7 +61,7 @@ const HATASKEY_ONLY_TABLES = [
 const HATASKEY_ONLY_COLUMNS = {
 	avatar_decoration: ['availableFrom', 'availableUntil', 'requiresHataskFlowerCompletion'],
 	channel: ['isPrivate', 'password'],
-	meta: ['hataskFlowerRules', 'hataskSupport'],
+	meta: ['emojiRequestTermsUrl', 'hatagoesCarousel', 'hataskFlowerRules', 'hataskSupport'],
 	user: ['hataskSupporter', 'noteCharm'],
 	user_profile: [
 		'hataConsentCustomFont', 'hataConsentCustomFontDate', 'hataConsentDrawing', 'hataConsentDrawingDate', 'hataConsentDrawingVersion',
@@ -67,8 +72,9 @@ const HATASKEY_ONLY_COLUMNS = {
 	],
 };
 
-// Liteで撤去した実績（宴・LTLパンチ・Hatady/Hataskの歓迎）。
+// Liteで撤去した実績（宴・LTLパンチ・Hatady/Hataskの歓迎、hata-14.0 で増えた絵文字の申請・ノートチャーム・Hatask の犬）。
 const REMOVED_ACHIEVEMENTS = [
+	'emojiRequested', 'hataskDogMach', 'noteCharmSet',
 	'ltlPunchDefeat', 'ltlPunchVictory',
 	'utageInterruption10', 'utageInterruption20', 'utageInterruption30', 'utageInterruption40', 'utageInterruption50',
 	'utageInterruption60', 'utageInterruption70', 'utageInterruption80', 'utageInterruption90', 'utageInterruption100',
@@ -123,11 +129,13 @@ export class LiteMigrateFromHataskey1793100000000 {
 		const applied = (await queryRunner.query(`SELECT "name" FROM "migrations"`)).map(row => row.name);
 		const unknown = applied.filter(name => !known.has(name));
 		if (unknown.length > 0) {
-			throw new Error(`hataskey Lite: hata-13.0 にも Lite にも無いマイグレーションが適用済みのため、移行を中止しました（何も変更していません）。Hataskey は hata-13.0 から移行してください。未知のマイグレーション: ${unknown.join(', ')}`);
+			throw new Error(`hataskey Lite: 対応する版(hata-13.0〜hata-14.1)にも Lite にも無いマイグレーションが適用済みのため、移行を中止しました（何も変更していません）。Hataskey は hata-13.0〜hata-14.1 のどれかから移行してください。未知のマイグレーション: ${unknown.join(', ')}`);
 		}
 
-		// 1) 撤去した表を消す前に、共有の表に付いたトリガーを外す（残すと registry_item への書き込みが失敗する）。
+		// 1) 撤去した表を消す前に、共有の表に付いたトリガーを外す（残すと registry_item・meta への書き込みが失敗する）。
 		await queryRunner.query(`DROP TRIGGER IF EXISTS "enforce_record_moderation" ON "registry_item"`);
+		// hata-14.0: meta.rootUserId を初めて設定したときに HataFeed の初期プロジェクトを作るトリガー。残すと消えた feedback_project へ書こうとして失敗する。
+		await queryRunner.query(`DROP TRIGGER IF EXISTS "hatafeed_seed_on_root_setup" ON "meta"`);
 
 		// 2) プライベートチャンネルは投稿ごと消す（列を消すと中の投稿が公開になってしまうため）。
 		if (await columnExists(queryRunner, 'channel', 'isPrivate')) {
@@ -180,6 +188,8 @@ export class LiteMigrateFromHataskey1793100000000 {
 		await queryRunner.query(`DROP TABLE IF EXISTS ${HATASKEY_ONLY_TABLES.map(table => `"${table}"`).join(', ')}`);
 		await queryRunner.query(`DROP FUNCTION IF EXISTS "enforce_hatask_record_moderation"()`);
 		await queryRunner.query(`DROP FUNCTION IF EXISTS "hatask_record_identity"(text, jsonb)`);
+		await queryRunner.query(`DROP FUNCTION IF EXISTS "hatafeed_seed_on_root_setup"()`);
+		await queryRunner.query(`DROP FUNCTION IF EXISTS "hatafeed_seed_initial_project"(varchar)`);
 		await queryRunner.query(`DROP SEQUENCE IF EXISTS "feedback_issue_number_seq"`);
 
 		// 8) 共有の表から列を消す（索引・CHECK制約は先に外す）。
