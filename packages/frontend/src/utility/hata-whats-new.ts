@@ -8,7 +8,7 @@ export type HataWhatsNewGroup = {
 };
 export type HataWhatsNewStory = HataWhatsNewGroup & { id: string };
 export const HATA_WHATS_NEW: { version: string; groups: HataWhatsNewGroup[] } = {
-	version: '2026.10.1-lite.13.2b',
+	version: '2026.11.0-lite.14.0b',
 	groups: [
 		// 旗鯖fork: Hataskey Lite のリリースフィルム（components/hata-whats-new/ReleaseFilm.vue）。版の数字は映像の中だけ。
 		{

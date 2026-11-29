@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { getHataWhatsNewDisplayVersion, getHataWhatsNewStories, HATA_WHATS_NEW } from './hata-whats-new.js';
+import { FILM_RELEASE } from '@/components/hata-whats-new/film/scenes/login.js';
 
 const root = path.resolve(process.cwd(), '../..');
 const ids = ['release-film', 'release-notes'];
@@ -10,12 +11,17 @@ describe('approved release stories', () => {
 	test('the displayed-version gate stays aligned with the package and release metadata', () => {
 		const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 		expect(HATA_WHATS_NEW.version).toBe(pkg.version);
-		expect(HATA_WHATS_NEW.version).toBe('2026.10.1-lite.13.2b');
+		expect(HATA_WHATS_NEW.version).toBe('2026.11.0-lite.14.0b');
 		const version = getHataWhatsNewDisplayVersion(pkg.version);
-		expect(version).toBe('lite-13.2b');
+		expect(version).toBe('lite-14.0b');
 		const changelog = fs.readFileSync(path.join(root, 'HATA-CHANGELOG.md'), 'utf8');
-		expect(changelog.indexOf('## lite-13.2b\n')).toBeGreaterThan(0);
+		expect(changelog.indexOf('## lite-14.0b\n')).toBeGreaterThan(0);
+		expect(changelog.indexOf('## lite-14.0b\n')).toBeLessThan(changelog.indexOf('## lite-13.2b\n'));
 		expect(changelog.indexOf('## lite-13.2b\n')).toBeLessThan(changelog.indexOf('## hata-13.0\n'));
+		// The release notes link opens this version's heading (GitHub drops the dots from the anchor), and the film shows the same number.
+		const notes = HATA_WHATS_NEW.groups.flatMap(group => group.cards).find(card => card.id === 'release-notes');
+		expect(notes?.link?.url).toBe(`https://github.com/tolehata/hataskey_lite/blob/master/HATA-CHANGELOG.md#${version.replaceAll('.', '')}`);
+		expect(`lite-${FILM_RELEASE}`).toBe(version);
 		expect(changelog.indexOf('## hata-13.0\n')).toBeGreaterThan(0);
 		// hataskey Lite keeps only its own releases; the history before Lite lives in the original repository.
 		expect(changelog).toContain('https://github.com/tolehata/hataskey/blob/master/HATA-CHANGELOG.md');
