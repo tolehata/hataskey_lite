@@ -111,6 +111,27 @@
 .simplePage .updatesHeading h2 { margin-bottom: 0; }
 .mergeStage { flex-shrink: 0; width: min(100%, 900px); min-width: 0; border-radius: 20px; overflow: hidden; box-shadow: 0 12px 32px color-mix(in srgb, var(--MI_THEME-fg) 12%, transparent); }
 .releaseNotesLink { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 10px 18px; border-radius: 999px; background: var(--MI_THEME-accentedBg); color: var(--MI_THEME-accent); font-weight: 700; }
+/* 旗鯖fork: Hataskey Lite のリリースフィルム。横長は 16:9、本文が細いときは縦長の 9:16（映像の構図も切り替わる）。
+   高さは本文の高さから見出しの分を引いた中に収める。 */
+.filmStage { position: relative; flex-shrink: 0; width: min(100%, 980px, calc((100cqh - 150px) * 16 / 9)); aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden; box-shadow: 0 14px 36px color-mix(in srgb, var(--MI_THEME-fg) 16%, transparent); }
+@container release-body (max-width: 620px) {
+  .filmStage { width: min(100%, calc((100cqh - 150px) * 9 / 16)); aspect-ratio: 9 / 16; border-radius: 22px; }
+}
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* 旗鯖fork: 見出し「Hataskey Liteで」のあとに、4つの言葉が縦に滑らかに入れ替わる。各2.4秒とどまり0.6秒で滑る（12秒で1周）。
+   5つ目は1つ目と同じなので、100% から 0% へ戻っても見た目は変わらない。動きを止める設定では data-motion=false で最初の言葉に止まる。 */
+.rotating { display: inline-block; height: 1.35em; overflow: hidden; vertical-align: top; text-align: left; color: var(--MI_THEME-accent); }
+/* 日本語の見出しは文節で折り返す（「含んでいま／す」のような語の途中の折り返しを避ける。対応していないブラウザでは今までどおり） */
+.updatesHeading h2 { word-break: auto-phrase; }
+.rotatingTrack { display: flex; flex-direction: column; animation: rotatingPhrases 12s cubic-bezier(.7, 0, .3, 1) infinite; }
+.rotatingItem { display: block; height: 1.35em; line-height: 1.35; white-space: nowrap; }
+@keyframes rotatingPhrases {
+  0%, 20% { transform: translateY(0); }
+  25%, 45% { transform: translateY(-1.35em); }
+  50%, 70% { transform: translateY(-2.7em); }
+  75%, 95% { transform: translateY(-4.05em); }
+  100% { transform: translateY(-5.4em); }
+}
 @container release (max-width: 620px) {
   .simplePage { padding: 18px 18px 24px; }
 }

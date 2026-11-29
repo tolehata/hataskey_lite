@@ -3,17 +3,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { compileStyleAsync } from '@vue/compiler-sfc';
-import { createApp, defineComponent, h, nextTick, computed, ref as createRef } from 'vue';
+import { createApp, defineComponent, h, nextTick, computed } from 'vue';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import MkHataWhatsNew from './MkHataWhatsNew.vue';
 import type { Locale } from '../../../../locales/index.js';
-import type * as Misskey from 'cherrypick-js';
 import type { App, PropType } from 'vue';
 import { prefer } from '@/preferences.js';
 import { store } from '@/store.js';
 import { misskeyApi } from '@/utility/misskey-api.js';
 import { createHataskeyNotificationToasts, getNotificationPageContext, registerNotificationPageContext } from '@/utility/hataskey-notification-toast.js';
-import { getHataWhatsNewStories, HATA_WHATS_NEW } from '@/utility/hata-whats-new.js';
+import { getHataWhatsNewDisplayVersion, getHataWhatsNewStories, HATA_WHATS_NEW } from '@/utility/hata-whats-new.js';
 
 vi.mock('@/i18n.js', async () => {
 	const { I18n } = await import('@@/js/i18n.js');
@@ -32,6 +31,7 @@ vi.mock('@/utility/intl-const.js', () => ({ versatileLang: 'ja-JP' }));
 vi.mock('@/utility/misskey-api.js', () => ({ misskeyApi: vi.fn(() => { throw new Error('Introductions must not request real records'); }) }));
 vi.mock('@/utility/hatakyu-assets.js', () => ({ useHatakyuBranding: () => true, hatakyuAssetUrl: (key: string) => `/client-assets/hatakyu/${key}.png` }));
 vi.mock('@/components/MkHatakyuIllustration.vue', () => ({ default: { template: '<img alt="" data-mascot>' } }));
+vi.mock('./hata-whats-new/ReleaseFilm.vue', () => ({ default: { props: ['active', 'motion'], template: '<div :data-film-active="active" :data-film-motion="motion">Release Film</div>' } }));
 const routerPush = vi.hoisted(() => vi.fn());
 vi.mock('@/router.js', () => ({ mainRouter: { pushByPath: routerPush } }));
 vi.mock('@/components/HyDialog.vue', () => ({ default: { setup() { throw new Error('A decorative preview opened a live dialog'); } } }));
@@ -71,10 +71,9 @@ let modalCloseCalls: number;
 let deferModalClose: boolean;
 let closed: ReturnType<typeof vi.fn>;
 
-const twoPageIds = ['extra', 'release-notes'];
-
-const user: Misskey.entities.UserLite = { id: 'intro-sample-owner', name: 'こはる', username: 'koharu', host: null, avatarUrl: '', avatarBlurhash: null, avatarDecorations: [], isLocked: false, emojis: {}, onlineStatus: 'unknown' };
-const date = new Date(2026, 8, 14, 10, 24).toISOString();
+const twoPageIds = ['release-film', 'release-notes'];
+// 見出しの版は package.json の版から出す（版の更新でこのテストを書き換えなくてよいように）
+const shippedTitle = `今回の更新内容(${getHataWhatsNewDisplayVersion(HATA_WHATS_NEW.version)})`;
 
 async function flush() { for (let i = 0; i < 10; i++) await nextTick(); }
 
@@ -98,11 +97,12 @@ function requiredElement<T extends Element = HTMLElement>(selector: string, pare
 
 async function next() { requiredElement<HTMLButtonElement>('[aria-label="次へ"]').click(); await flush(); }
 
-// The shipped notice has one page. Paging remains supported, so keep it on a two-page fixture.
-function withExtraPage() {
-	const groups = HATA_WHATS_NEW.groups;
-	HATA_WHATS_NEW.groups = [{ label: 'Extra', title: '追加の案内', cards: [{ id: 'extra', label: 'Extra', icon: 'ti ti-star', title: 'Extra' }] }, ...groups];
-	cleanups.push(() => { HATA_WHATS_NEW.groups = groups; });
+// 旗鯖fork: 1ページ目の見出しは「Hataskey Liteで」＋縦に入れ替わる言葉（最後に最初の言葉をもう一度置いて、継ぎ目なく戻る）
+const SHIPPED_HEADING = { lead: 'Hataskey Liteで', rolling: ['ノートを書く', '話題の流れを追う', '絵文字で伝える', 'あなたらしく過ごす', 'ノートを書く'] };
+
+function filmHeading() {
+	const h2 = requiredElement('[data-story] h2');
+	return { lead: String(h2.childNodes[0].nodeValue).trim(), rolling: [...h2.querySelectorAll('[data-rotating] [data-rotating-item]')].map(item => item.textContent) };
 }
 
 beforeEach(() => {
@@ -141,7 +141,6 @@ afterEach(async () => {
 
 describe('production update introduction', () => {
 	test('Introduce completes before the first story mounts and does not replay while paging', async () => {
-		withExtraPage();
 		prefer.r.animation.value = true;
 		autoOpen = false;
 		await mount();
@@ -182,24 +181,38 @@ describe('production update introduction', () => {
 		expect(host.querySelector('[role="dialog"]')?.getAttribute('data-page')).toBe('1');
 		expect(motions.filter(item => item.element.hasAttribute('data-opening-word'))).toHaveLength(1);
 	});
-	test.each(['programmatic close', 'Escape'])('closing via %s during Introduce never reveals a late story', async (method) => {
+	// 旗鯖fork: 更新案内は強制的に見せる。×ボタンは無く、Esc と外側のクリックでは閉じない（「わかった」でだけ閉じる）。
+	test.each(['Escape', 'outside click'])('%s during Introduce does not close the notice', async (method) => {
 		prefer.r.animation.value = true;
 		await mount();
 		expect(host.querySelector('[data-release-opening]')).not.toBeNull();
-		expect(motions.some(item => !item.done)).toBe(true);
-		if (method === 'programmatic close') requiredElement<HTMLButtonElement>('[aria-label="更新案内を閉じる"]').click();
-		else requiredElement('[data-modal]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+		if (method === 'Escape') requiredElement('[data-modal]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+		else requiredElement('[data-modal]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
 		await flush();
-		expect(closed).toHaveBeenCalledTimes(1);
-		expect(motions.every(item => item.done)).toBe(true);
-		const count = motions.length;
+		expect(closed).not.toHaveBeenCalled();
+		expect(modalCloseCalls).toBe(0);
 		await finishMotion();
-		expect(host.querySelector('[data-release-opening]')).toBeNull();
-		expect(host.querySelector('[data-story]')).toBeNull();
-		expect(motions.length).toBe(count);
+		expect(host.querySelector('[data-story]')).not.toBeNull();
+	});
+
+	test('the notice has no close button', async () => {
+		await mount();
+		expect(host.querySelector('[aria-label="更新案内を閉じる"]')).toBeNull();
+		expect(host.querySelector('header button')).toBeNull();
+	});
+
+	test.each(['Escape', 'outside click'])('%s on either page does not close the notice', async (method) => {
+		await mount();
+		for (let pageNumber = 1; pageNumber <= 2; pageNumber++) {
+			if (method === 'Escape') requiredElement('[data-modal]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+			else requiredElement('[data-modal]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+			await flush();
+			expect(closed).not.toHaveBeenCalled();
+			expect(requiredElement('[data-story]')).toBeTruthy();
+			if (pageNumber === 1) await next();
+		}
 	});
 	test.each(['preference', 'reduced', 'hidden'])('%s initially skips Introduce and immediately makes the first page usable', async (setting) => {
-		withExtraPage();
 		prefer.r.animation.value = setting !== 'preference'; reduced = setting === 'reduced'; hidden = setting === 'hidden';
 		await mount();
 		expect(host.querySelector('[data-release-opening]')).toBeNull();
@@ -210,7 +223,6 @@ describe('production update introduction', () => {
 		expect(window.document.activeElement).toBe(host.querySelector('[data-story] h2'));
 	});
 	test.each(['reduced', 'hidden'])('%s during Introduce settles to readable content without replaying on return', async (setting) => {
-		withExtraPage();
 		prefer.r.animation.value = true;
 		await mount();
 		expect(host.querySelector('[data-release-opening]')).not.toBeNull();
@@ -238,29 +250,90 @@ describe('production update introduction', () => {
 		expect(motions.length).toBe(count);
 		expect(host.querySelector('[data-story]')).toBeNull();
 	});
-	test('the shipped single page keeps focus and finishes with the release-notes link', async () => {
+	test('the shipped notice opens on the release film and keeps the version heading', async () => {
 		await mount();
-		expect(host.querySelector('#hata-whats-new-title')?.textContent).toBe('今回の更新内容(lite-13.2b)');
+		expect(host.querySelector('#hata-whats-new-title')?.textContent).toBe(shippedTitle);
+		expect(requiredElement('[data-summary]').getAttribute('data-summary')).toBe('release-film');
+		expect(filmHeading()).toEqual(SHIPPED_HEADING);
+		expect(host.querySelector('footer')?.textContent).toContain('1 / 2');
+		expect(host.querySelector('[aria-label="戻る"]')).toBeNull();
+		expect(window.document.activeElement).toBe(host.querySelector('[data-story] h2'));
+	});
+
+	test('the release film is decorative and its story reaches screen readers as text', async () => {
+		await mount();
+		const stage = requiredElement('[data-feature-mock]');
+		expect(stage.getAttribute('aria-hidden')).toBe('true');
+		expect(stage.hasAttribute('inert')).toBe(true);
+		expect(stage.textContent).toContain('Release Film');
+		const summary = requiredElement('[data-film-summary]').textContent;
+		for (const word of ['Hataskey Lite', 'ハイライト', '話題の流れ', '絵文字', 'カウントダウン', 'ログアウト', 'ログイン']) expect(summary).toContain(word);
+		// Lite に無い機能の名前は出さない
+		expect(summary).not.toMatch(/Hatask(?!ey)|HataFeed|Hatady|HataGoes/u);
+	});
+
+	test('the film heading rolls its phrases and screen readers get all of them', async () => {
+		await mount();
+		const rolling = requiredElement('[data-story] h2 [data-rotating]');
+		expect(rolling.getAttribute('aria-hidden')).toBe('true');
+		const spoken = requiredElement('[data-story] h2 [data-rotating-text]').textContent;
+		for (const phrase of SHIPPED_HEADING.rolling.slice(0, 4)) expect(spoken).toContain(phrase);
+	});
+
+	test('a two-page notice shows the release film before the release-notes link', async () => {
+		await mount();
+		expect(filmHeading()).toEqual(SHIPPED_HEADING);
+		const showcase = requiredElement('[data-feature-mock]');
+		expect(showcase.getAttribute('data-reveal')).toBe('stage');
+		expect(showcase.textContent).toContain('Release Film');
+		await next();
 		expect(requiredElement('[data-summary]').getAttribute('data-summary')).toBe('release-notes');
 		expect(requiredElement('[data-story] h2').textContent).toBe('詳しくはリリースノートをご確認ください');
 		const link = requiredElement<HTMLAnchorElement>('[data-story] a');
-		expect(link.href).toBe('https://github.com/tolehata/hataskey_lite/blob/master/HATA-CHANGELOG.md#lite-132b');
+		expect(link.href).toBe('https://github.com/tolehata/hataskey_lite/blob/master/HATA-CHANGELOG.md#lite-140b');
 		expect(link.target).toBe('_blank');
 		expect(link.rel).toBe('noopener noreferrer');
-		expect(host.querySelector('footer')?.textContent).toContain('1 / 1');
 		expect(host.querySelector('[aria-label="次へ"]')).toBeNull();
-		expect(host.querySelector('[aria-label="戻る"]')).toBeNull();
 		expect(requiredElement<HTMLButtonElement>('footer > button:last-child').textContent).toContain('わかった');
 		expect(window.document.activeElement).toBe(host.querySelector('[data-story] h2'));
 	});
 
+	test.each([600, 380])('two pages preserve live notification ownership at body height %s', async height => {
+		bodyHeight = height;
+		const context = createHataskeyNotificationToasts(computed(() => false), computed(() => false));
+		cleanups.push(registerNotificationPageContext(context, () => true));
+		const save = vi.spyOn(localStorage, 'setItem');
+		await mount();
+		expect(host.querySelector('[role="dialog"]')?.getAttribute('aria-labelledby')).toBe('hata-whats-new-title');
+		expect(host.querySelector('#hata-whats-new-title')?.textContent).toBe(shippedTitle);
+		expect(requiredElement('[data-summary]').getAttribute('data-summary')).toBe('release-film');
+		expect(host.querySelector('[aria-label="戻る"]')).toBeNull();
+		store.r.darkMode.value = true; await flush();
+		expect(host.querySelector('[role="dialog"]')?.getAttribute('data-mode')).toBe('dark');
+		const seen: string[] = [];
+		for (let pageNumber = 1; pageNumber <= 2; pageNumber++) {
+			expect(requiredElement('[data-story]').getAttribute('data-story')).toBe('updates');
+			expect(host.querySelector('footer')?.textContent).toContain(`${pageNumber} / 2`);
+			seen.push(requiredElement('[data-summary]').getAttribute('data-summary') ?? '');
+			expect(getNotificationPageContext()).toBe(context);
+			if (pageNumber === 1) { requiredElement<HTMLElement>('[role="region"]').scrollTop = 72; await next(); expect(requiredElement<HTMLElement>('[role="region"]').scrollTop).toBe(0); }
+		}
+		expect(seen).toEqual(twoPageIds);
+		expect(host.querySelector('[aria-label="次へ"]')).toBeNull();
+		expect(closed).not.toHaveBeenCalled();
+		requiredElement<HTMLButtonElement>('[aria-label="戻る"]').click(); await flush();
+		expect(requiredElement('[data-summary]').getAttribute('data-summary')).toBe('release-film');
+		expect(window.document.activeElement).toBe(host.querySelector('[data-story] h2'));
+		expect(host.querySelector('[aria-label="戻る"]')).toBeNull();
+		expect(misskeyApi).not.toHaveBeenCalled(); expect(save).not.toHaveBeenCalled(); expect(prefer.commit).not.toHaveBeenCalled();
+	});
+
 	test('resizing keeps the same two pages and active story', async () => {
-		withExtraPage();
 		bodyHeight = 380; width = 390;
 		await mount();
 		for (const height of [600, 469, 470, 380]) {
 			bodyHeight = height; window.dispatchEvent(new Event('resize')); await flush();
-			expect(requiredElement('[data-summary]').getAttribute('data-summary')).toBe('extra');
+			expect(requiredElement('[data-summary]').getAttribute('data-summary')).toBe('release-film');
 			expect(host.querySelector('footer')?.textContent).toContain('/ 2');
 		}
 		await next();
@@ -286,27 +359,50 @@ describe('production update introduction', () => {
 		expect(closed).toHaveBeenCalledTimes(1);
 		expect(save).not.toHaveBeenCalled();
 	});
-	test.each(['finish', 'close button', 'Escape', 'outside click'])('%s retains the story through the dissolve until the modal reports closed', async method => {
+	test('leaving the film page stops the film without switching it to the still poster', async () => {
+		prefer.r.animation.value = true;
+		await mount(); await finishMotion();
+		expect(requiredElement('[data-film-active]').getAttribute('data-film-active')).toBe('true');
+		requiredElement<HTMLButtonElement>('[aria-label="次へ"]').click();
+		await nextTick();
+		expect(requiredElement('[data-film-active]').getAttribute('data-film-active')).toBe('false');
+		expect(requiredElement('[data-film-motion]').getAttribute('data-film-motion')).toBe('true');
+		await finishMotion();
+	});
+
+	test('no page shows a small label above its heading; only the release-notes page keeps its footer label', async () => {
+		await mount();
+		expect(host.querySelector('[data-story] [data-reveal="lead"] > p')).toBeNull();
+		expect(host.querySelector('footer [data-step-label]')).toBeNull();
+		// 版は見出しにだけ出す。見出しの外の文字（映像の説明・本文）には版を出さない
+		const title = requiredElement('#hata-whats-new-title').textContent;
+		expect(title).toContain(getHataWhatsNewDisplayVersion(HATA_WHATS_NEW.version));
+		expect(requiredElement('[role="dialog"]').textContent.replace(title, '')).not.toMatch(/\d+\.\d+/u);
+		await next();
+		expect(host.querySelector('[data-story] [data-reveal="lead"] > p')).toBeNull();
+		expect(requiredElement('footer [data-step-label]').textContent).toBe('リリースノート');
+	});
+
+	test('the rolling phrases sit right after the heading and Japanese headings wrap at phrase boundaries', async () => {
+		const css = fs.readFileSync(path.join(process.cwd(), 'src/components/hata-whats-new/release.module.css'), 'utf8');
+		expect(/\.rotating\s*\{[^}]*text-align:\s*left/.test(css)).toBe(true);
+		expect(/\.updatesHeading h2\s*\{[^}]*word-break:\s*auto-phrase/.test(css)).toBe(true);
+	});
+
+	test('finishing retains the story through the dissolve until the modal reports closed', async () => {
 		prefer.r.animation.value = true;
 		deferModalClose = true;
 		await mount(); await finishMotion();
-		if (method === 'finish') {
-			while (host.querySelector('[aria-label="次へ"]')) { await next(); await finishMotion(); }
-			requiredElement<HTMLButtonElement>('footer > button:last-child').click();
-		} else if (method === 'close button') {
-			requiredElement<HTMLButtonElement>('[aria-label="更新案内を閉じる"]').click();
-		} else if (method === 'Escape') {
-			requiredElement('[data-modal]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-		} else {
-			requiredElement('[data-modal]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		}
+		while (host.querySelector('[aria-label="次へ"]')) { await next(); await finishMotion(); }
+		const finish = requiredElement<HTMLButtonElement>('footer > button:last-child');
+		finish.click();
 		await flush();
 		expect(requiredElement('[data-modal]').getAttribute('data-motion-preset')).toBe('dissolve');
 		expect(requiredElement('[data-story]')).toBeTruthy();
 		expect(requiredElement('[data-release-opening-shell]').hasAttribute('inert')).toBe(true);
 		expect(requiredElement('[data-release-opening-shell]').getAttribute('aria-hidden')).toBe('true');
 		expect(closed).not.toHaveBeenCalled();
-		requiredElement<HTMLButtonElement>('[aria-label="更新案内を閉じる"]').click();
+		finish.click();
 		requiredElement('[data-modal]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
 		requiredElement('[data-modal]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
 		await flush();
@@ -315,14 +411,17 @@ describe('production update introduction', () => {
 		expect(host.querySelector('[data-story]')).toBeNull();
 		expect(closed).toHaveBeenCalledTimes(1);
 	});
-	test.each(['preference', 'reduced', 'hidden'])('%s disables modal motion for the update notice', async setting => {
-		withExtraPage();
+	// 旗鯖fork(本家 2026-11-27 の裁定「いつも再生する」を引き継ぐ): 映像は OS の「動きを減らす」を見ない
+	// （Windows の「アニメーション効果」がオフだと Firefox だけがこれを立て、映像が静止画になっていた）。
+	// 静止画にするのは Hataskey のアニメーション設定がオフのときと、タブが裏のときだけ。モーダルの開閉の動きは今までどおり止める
+	test.each([['preference', 'false'], ['reduced', 'true'], ['hidden', 'false']])('%s disables modal motion; the film motion is %s', async (setting, film) => {
 		prefer.r.animation.value = setting !== 'preference'; reduced = setting === 'reduced'; hidden = setting === 'hidden';
 		await mount();
 		expect(requiredElement('[data-modal]').getAttribute('data-motion-preset')).toBe('none');
+		expect(requiredElement('[data-feature-mock]').hasAttribute('inert')).toBe(true);
+		expect(requiredElement('[data-film-motion]').getAttribute('data-film-motion')).toBe(film);
 	});
 	test('back/forward labels stay accessible while visible buttons are icons, and motion stops on close', async () => {
-		withExtraPage();
 		prefer.r.animation.value = true;
 		await mount(); await finishMotion();
 		expect(motions.length).toBeGreaterThan(0);
@@ -330,13 +429,12 @@ describe('production update introduction', () => {
 		expect(host.querySelector('[aria-label="戻る"]')?.textContent.trim()).toBe('');
 		expect(host.querySelector('[aria-label="次へ"]')).toBeNull();
 		expect(window.document.activeElement).toBe(host.querySelector('[data-story] h2'));
-		requiredElement<HTMLButtonElement>('[aria-label="更新案内を閉じる"]').click();
+		requiredElement<HTMLButtonElement>('footer > button:last-child').click();
 		await finishMotion();
 		expect(host.querySelector('[data-story]')).toBeNull();
 		expect(motions.every(item => item.done)).toBe(true);
 	});
 	test('reduced motion and a hidden document settle finite entrances without replay loops', async () => {
-		withExtraPage();
 		prefer.r.animation.value = true;
 		await mount();
 		reduced = true; motionListeners.forEach(listener => listener()); await flush();
@@ -347,7 +445,7 @@ describe('production update introduction', () => {
 		requiredElement<HTMLButtonElement>('[aria-label="次へ"]').click(); await finishMotion();
 		hidden = true; window.document.dispatchEvent(new Event('visibilitychange')); await flush();
 		expect(motions.every(item => item.done)).toBe(true);
-		requiredElement('[data-modal]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); await flush();
+		requiredElement<HTMLButtonElement>('footer > button:last-child').click(); await flush();
 		expect(host.querySelector('[data-story]')).toBeNull();
 	});
 	test('all CSS Module references resolve and the header uses balanced columns inside a centered panel', async () => {

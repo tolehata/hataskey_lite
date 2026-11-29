@@ -1,29 +1,38 @@
 <!-- SPDX-FileCopyrightText: Tolehata and hatasaba-project
 SPDX-License-Identifier: AGPL-3.0-only
 The caller keeps the dialog queue and records the displayed version on closed.
+旗鯖fork: 更新案内は強制的に見せる。×ボタンは置かず、Esc と外側のクリックでは閉じない（最後のページの「わかった」でだけ閉じる）。
 -->
 <template>
-<MkModal ref="modal" preferType="dialog" zPriority="middle" :motionPreset="modalMotionPreset" @click="dismiss" @esc="dismiss" @close="stop" @opened="startOpening" @closed="onClosed">
+<MkModal ref="modal" preferType="dialog" zPriority="middle" :motionPreset="modalMotionPreset" @close="stop" @opened="startOpening" @closed="onClosed">
 	<section ref="releaseRoot" :class="$style.releasePanel" data-release-opening-shell :data-opening="!contentReady" :data-page="page" :data-motion="motion" :data-arrival="arrival" :data-mode="mode" :inert="!opened" :aria-hidden="!opened" role="dialog" aria-modal="true" aria-labelledby="hata-whats-new-title">
 		<ReleaseOpening v-if="opened && !contentReady" ref="opening" :motion="motion"/>
 		<header :class="$style.releaseHeader">
 			<div :class="$style.releaseHeading" data-release-heading><MkHatakyuIllustration v-if="useHatakyuBranding()" :class="$style.releaseMascot" asset="treasureFound" :size="40"/><h1 id="hata-whats-new-title">{{ copy.title }}<wbr><span style="white-space: nowrap;">({{ displayVersion }})</span></h1></div>
-			<button :class="$style.closeButton" aria-label="更新案内を閉じる" @click="dismiss"><i class="ti ti-x" aria-hidden="true"></i></button>
 		</header>
 
 		<div ref="pageBody" :class="[$style.releaseBody, $style.simpleBody]" :data-feature="currentStory.feature" :inert="!contentReady" :aria-hidden="!contentReady" role="region" aria-label="更新内容の本文">
 			<section v-if="(opened || closing) && contentReady" :key="currentStory.id" :class="[$style.storyPage, $style.simplePage]" data-story="updates" :data-feature="currentStory.feature" :data-summary="currentStory.id">
 				<div :class="$style.updatesHeading" data-reveal="lead">
-					<p :class="$style.eyebrow">{{ currentStory.label }}</p>
-					<h2 ref="pageTitle" tabindex="-1">{{ currentStory.title }}</h2>
+					<!-- 旗鯖fork: rotating があれば、見出しのあとに言葉が縦に滑らかに入れ替わる（最後に最初の言葉をもう一度置いて継ぎ目なく戻る）。
+						読み上げには全部の言葉を画面外の文で渡す。動きを止める設定では最初の言葉で止まる（data-motion=false） -->
+					<h2 ref="pageTitle" tabindex="-1">{{ currentStory.title }}<template v-if="currentStory.rotating?.length"><span :class="$style.rotating" data-rotating aria-hidden="true"><span :class="$style.rotatingTrack"><span v-for="(phrase, i) in [...currentStory.rotating, currentStory.rotating[0]]" :key="i" :class="$style.rotatingItem" data-rotating-item>{{ phrase }}</span></span></span><span :class="$style.srOnly" data-rotating-text>{{ currentStory.rotating.join('、') }}</span></template></h2>
 				</div>
-				<a :class="$style.releaseNotesLink" :href="currentStory.cards[0].link?.url" target="_blank" rel="noopener noreferrer" data-reveal="stage">{{ currentStory.cards[0].link?.label }}<i class="ti ti-external-link" aria-hidden="true"></i></a>
+				<!-- 旗鯖fork: Hataskey Lite のリリースフィルム。映像の文字は読み上げに届かないので、要約を画面外の文で添える -->
+				<template v-if="currentStory.feature === 'release-film'">
+					<div :class="$style.filmStage" data-reveal="stage" data-feature-mock aria-hidden="true" inert>
+						<ReleaseFilm :active="filmActive" :motion="filmMotion"/>
+					</div>
+					<p :class="$style.srOnly" data-film-summary>{{ filmSummary }}</p>
+				</template>
+				<a v-else :class="$style.releaseNotesLink" :href="currentStory.cards[0].link?.url" target="_blank" rel="noopener noreferrer" data-reveal="stage">{{ currentStory.cards[0].link?.label }}<i class="ti ti-external-link" aria-hidden="true"></i></a>
 			</section>
 		</div>
 
 		<footer :class="$style.releaseFooter" :inert="!contentReady" :aria-hidden="!contentReady">
 			<button v-if="page > 1" :class="[$style.backButton, $style.pageArrow]" aria-label="戻る" :disabled="changing" @click="move(page - 1)"><i class="ti ti-arrow-left" aria-hidden="true"></i></button>
-			<div :class="$style.stepCaption" aria-live="polite"><span>{{ currentStory.label }}</span><div :class="$style.stepTrack" aria-hidden="true"><i v-for="n in totalPages" :key="n" :data-current="page === n"></i></div><small>{{ page }} / {{ totalPages }}</small></div>
+			<!-- 旗鯖fork: 見出しの上の小見出しは出さない。下の段のラベルも、空のページ（映像）では出さない -->
+			<div :class="$style.stepCaption" aria-live="polite"><span v-if="currentStory.label" data-step-label>{{ currentStory.label }}</span><div :class="$style.stepTrack" aria-hidden="true"><i v-for="n in totalPages" :key="n" :data-current="page === n"></i></div><small>{{ page }} / {{ totalPages }}</small></div>
 			<button v-if="page < totalPages" :class="[$style.primaryButton, $style.pageArrow]" aria-label="次へ" :disabled="changing" @click="move(page + 1)"><i class="ti ti-arrow-right" aria-hidden="true"></i></button>
 			<button v-else :class="$style.primaryButton" @click="dismiss">{{ copy.gotIt }}<i class="ti ti-check" aria-hidden="true"></i></button>
 		</footer>
@@ -31,8 +40,9 @@ The caller keeps the dialog queue and records the displayed version on closed.
 </MkModal>
 </template>
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import ReleaseOpening from './hata-whats-new/ReleaseOpening.vue';
+import ReleaseFilm from './hata-whats-new/ReleaseFilm.vue';
 import { createReveal } from './hata-whats-new/reveal.js';
 import { getHataWhatsNewStories, getHataWhatsNewDisplayVersion, HATA_WHATS_NEW } from '@/utility/hata-whats-new.js';
 import MkHatakyuIllustration from '@/components/MkHatakyuIllustration.vue';
@@ -55,6 +65,8 @@ const pageId = ref(HATA_WHATS_NEW.groups[0].cards[0].id);
 const page = computed(() => Math.max(0, stories.findIndex(story => story.id === pageId.value || story.cards.some(card => card.id === pageId.value))) + 1);
 const totalPages = computed(() => stories.length);
 const currentStory = computed(() => stories[page.value - 1]);
+// 旗鯖fork: リリースフィルムの中身（読み上げ用）。
+const filmSummary = '新しい Hataskey Lite を30秒でひと巡りする映像です。ホームのタイムラインに新しいノートが届き、ハイライトのタブで一日の「話題の流れ」を開きます。投稿フォームで「きらきら」と打つとカスタム絵文字の候補が出て、選ぶと言葉が絵文字に置き換わります。投稿ボタンを押すと投稿前カウントダウンが3から数え、ノートがタイムラインに届きます。サイドメニューのアカウントからログアウトすると新しいログイン画面が現れ、ログインするとホームに戻ります。';
 const opened = ref(true);
 const closing = ref(false);
 const contentReady = ref(false);
@@ -65,6 +77,12 @@ const media = window.matchMedia('(prefers-reduced-motion: reduce)');
 const reduced = ref(media.matches);
 const documentVisible = ref(!window.document.hidden);
 const motion = computed(() => opened.value && prefer.r.animation.value && !reduced.value && documentVisible.value);
+const filmActive = computed(() => opened.value && contentReady.value && !changing.value && currentStory.value.feature === 'release-film' && documentVisible.value);
+// 映像に渡すのは「動かしてよい環境か」だけ。閉じかけ（opened=false）では active が止め、静止画には切り替えない
+// 旗鯖fork(本家 2026-11-27 の裁定「いつも再生する」を引き継ぐ): 映像は OS の「動きを減らす」を見ない。
+// Windows の「アニメーション効果」がオフだと Firefox だけがこれを立て、映像が静止画になっていた（Chromium は立てない）。
+// 静止画にするのは Hataskey のアニメーション設定がオフのときと、タブが裏のときだけ（モーダルの開閉の動きは今までどおり reduced で止める）
+const filmMotion = computed(() => prefer.r.animation.value && documentVisible.value);
 const modalMotionPreset = computed<'none' | 'dissolve' | undefined>(() => !documentVisible.value ? 'none' : !prefer.r.animation.value || reduced.value ? 'none' : contentReady.value ? 'dissolve' : undefined);
 const reveal = createReveal();
 let transitionRevision = 0;
