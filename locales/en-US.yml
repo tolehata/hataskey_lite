@@ -1676,6 +1676,7 @@ _emojiPalette:
   paletteForMain: "Main palette"
   paletteForReaction: "Reaction palette"
 _settings:
+  autoplayEmbededPlayerOfUrlPreview: "Autoplay embedded players in URL previews"
   cherrypickBanner: "You can configure the CherryPick's proprietary Functions, patches, and UI settings."
   driveBanner: "You can manage and configure the drive, check usage, and configure file upload settings."
   pluginBanner: "You can extend client features with plugins. You can install plugins, configure and manage individually."

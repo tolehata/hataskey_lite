@@ -1488,6 +1488,7 @@ _emojiPalette:
   paletteForMain: "主调色板"
   paletteForReaction: "回应用调色板"
 _settings:
+  autoplayEmbededPlayerOfUrlPreview: "自动播放 URL 预览中的嵌入式播放器"
   cherrypickBanner: "可在此设置 Hataskey Lite 的独有功能、补丁和界面。"
   driveBanner: "可在此管理和设置网盘、确认使用量及配置上传文件的设置。"
   pluginBanner: "使用插件可以扩展客户端的功能。可以在此安装、单独管理插件。"
