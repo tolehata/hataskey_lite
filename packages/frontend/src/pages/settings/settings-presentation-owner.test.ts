@@ -63,7 +63,7 @@ vi.mock('@/i18n.js', () => {
 		ts: { _cherrypick: copy(), _nsfwOpenBehavior: copy(), _hata: { _customSettings: {
 			...Object.fromEntries(['_general', '_ui', '_visual', '_other'].map(key => [key, copy()])),
 			title: 'Hataskey', categoryVisual: 'categoryVisual',
-		}, _emojiWordSuggest: copy() } },
+		}, _emojiWordSuggest: copy(), _postButtonLabel: copy() } },
 		tsx: { _hata: { _customSettings: {} } },
 	} };
 });

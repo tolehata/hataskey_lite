@@ -45,9 +45,10 @@ SPDX-License-Identifier: AGPL-3.0-only
 			<!-- 旗鯖fork(2026-11-19 利用者の指示): 投稿ボタンは「↑」だけ（送ると ✔）。投稿のメニュー（▼）は離して置き、スマホでは出さずに「↑」の長押しで開く（初めの1回だけ吹き出しで案内）。
 			     投稿できないあいだも長押しでメニューを開けるよう、disabled ではなく aria-disabled にして、押しても投稿しない -->
 			<div :class="$style.submit">
-				<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submitButton" :aria-disabled="!canPost && !postDelay.active.value" :aria-label="postDelay.active.value ? i18n.ts._hata._postDelay.sendNow : submitText" :title="postDelay.active.value ? i18n.ts._hata._postDelay.sendNow : menuByLongPress ? `${submitText}（長押しで投稿のメニュー）` : submitText" data-cy-open-post-form-submit @pointerdown="submitLongPress.onPointerDown" @pointermove="submitLongPress.onPointerMove" @pointerup="submitLongPress.onPointerUp" @pointercancel="submitLongPress.onPointerCancel" @contextmenu="onSubmitContextMenu" @click="onSubmitClick">
-					<div :class="$style.submitInner">
-						<MkHataPostSubmitVisual :state="submitMotionState" :idleText="submitText" :idleIcon="submitIcon" :countdownSeconds="postDelay.remainingSeconds.value" iconOnly :cat="submitCat"/>
+				<button ref="submitButtonEl" v-click-anime class="_button" :class="$style.submitButton" :aria-disabled="!canPost && !postDelay.active.value" :aria-label="postDelay.active.value ? i18n.ts._hata._postDelay.sendNow : submitButtonText" :title="postDelay.active.value ? i18n.ts._hata._postDelay.sendNow : menuByLongPress ? `${submitButtonText}（長押しで投稿のメニュー）` : submitButtonText" data-cy-open-post-form-submit @pointerdown="submitLongPress.onPointerDown" @pointermove="submitLongPress.onPointerMove" @pointerup="submitLongPress.onPointerUp" @pointercancel="submitLongPress.onPointerCancel" @contextmenu="onSubmitContextMenu" @click="onSubmitClick">
+					<!-- 旗鯖fork(2026-11-29 利用者の指示): 設定で「↑」の横に「投稿」の文字を出せる -->
+					<div :class="[$style.submitInner, { [$style.submitInnerLabeled]: submitLabeled }]" :data-hata-post-button-label="submitLabeled ? 'on' : undefined">
+						<MkHataPostSubmitVisual :state="submitMotionState" :idleText="submitButtonText" :idleIcon="submitIcon" :countdownSeconds="postDelay.remainingSeconds.value" :iconOnly="!submitLabeled" :cat="submitCat"/>
 					</div>
 				</button>
 				<!-- 旗鯖fork(2026-11-20 利用者の指示): 数えているあいだだけ、右に取り消しの ✕ を出す -->
@@ -411,6 +412,12 @@ const submitText = computed((): string => {
 							? i18n.ts.nya
 							: i18n.ts.note;
 });
+
+// 旗鯖fork(2026-11-29 利用者の指示): 投稿ボタンに文字を出す設定。ふつうの投稿は「ノート」ではなく「投稿」と出す（返信・引用・予約・下書き・編集・にゃんはその名前）
+const submitLabeled = computed(() => prefer.r.hataPostButtonLabel.value);
+const submitLabelText = computed((): string => submitText.value === i18n.ts.note ? i18n.ts._hata._postButtonLabel.post : submitText.value);
+// 見える文字と読み上げ・ツールチップの名前をそろえる
+const submitButtonText = computed((): string => submitLabeled.value ? submitLabelText.value : submitText.value);
 
 const submitIcon = computed((): string => {
 	// 旗鯖fork(2026-11-19 利用者の指示): 投稿は「↑」（返信・引用・編集も）。下書き・予約だけはその印。送ったら ✔
@@ -2057,6 +2064,17 @@ defineExpose({
 	width: 52px;
 	min-width: 52px;
 	font-size: 18px;
+}
+
+// 旗鯖fork(2026-11-29): 文字を出すときは幅を文字に合わせる（アイコンは文字より少し大きく）
+.submitInnerLabeled {
+	width: auto;
+	padding: 0 14px;
+	font-size: 14px;
+
+	:global(.ti) {
+		font-size: 17px;
+	}
 }
 
 .submitInnerMenu {

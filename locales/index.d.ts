@@ -16581,6 +16581,20 @@ export interface Locale extends ILocale {
              */
             "seconds": ParameterizedString<"count">;
         };
+        "_postButtonLabel": {
+            /**
+             * 投稿
+             */
+            "post": string;
+            /**
+             * 投稿ボタンに文字を表示する
+             */
+            "setting": string;
+            /**
+             * 投稿フォームの投稿ボタンに、矢印のアイコンと並べて「投稿」の文字を表示します。返信・引用・予約投稿・下書きのときは、その名前を表示します。
+             */
+            "settingCaption": string;
+        };
         "_postFormMotion": {
             /**
              * 待機中

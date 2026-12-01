@@ -151,6 +151,14 @@ SPDX-License-Identifier: AGPL-3.0-only
 					<option :value="10">10秒</option>
 				</MkRadios>
 			</FormSection>
+			<!-- 旗鯖fork(2026-11-29 利用者の指示): 投稿ボタン（「↑」だけ）に「投稿」の文字を出す -->
+			<FormSection v-show="presentationCategory == null">
+				<template #label>投稿ボタン</template>
+				<MkSwitch v-model="postButtonLabelModel" data-hata-post-button-label-setting>
+					<template #label>{{ i18n.ts._hata._postButtonLabel.setting }}</template>
+					<template #caption>{{ i18n.ts._hata._postButtonLabel.settingCaption }}</template>
+				</MkSwitch>
+			</FormSection>
 		</template>
 
 		<!-- ===== Hataskey UI ===== -->
@@ -492,6 +500,8 @@ const showLegacyChannelPostButton = prefer.model('simpleUi.showLegacyChannelPost
 // 旗鯖fork: 横開き折りたたみ端末向けレイアウト(端末ローカル・auto/on/off)
 // 旗鯖fork: 投稿前カウントダウン（端末ごと。miLocalStorage）
 const postDelayChoiceModel = computed({ get: () => postSendDelayChoice.value, set: setPostSendDelayChoice });
+// 旗鯖fork: 投稿ボタンに「投稿」の文字を出す
+const postButtonLabelModel = prefer.model('hataPostButtonLabel');
 const foldableLayout = computed({
 	get: () => foldableLayoutMode.value,
 	set: (v: HataFoldableMode) => setFoldableLayoutMode(v),

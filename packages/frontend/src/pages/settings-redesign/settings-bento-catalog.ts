@@ -311,6 +311,7 @@ export const bentoPreferencePlacements = {
 	'postFormVisibilityBorder.color.home': 'post.section3',
 	'postFormVisibilityBorder.color.followers': 'post.section3',
 	'postFormVisibilityBorder.color.specified': 'post.section3',
+	'hataPostButtonLabel': 'post.section0',
 	'lang': 'advanced.section0',
 	'overridedDeviceKind': 'appearance.section2',
 	'realtimeMode': 'advanced.section0',

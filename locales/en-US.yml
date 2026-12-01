@@ -4281,6 +4281,10 @@ _hata:
     settingCaption: "After you press the post button, the button counts down before sending. Press it again during the countdown to post right away, or use the ✕ beside it to cancel. Applies to normal posts, replies and quotes, not to edits, scheduled posts or drafts. Saved on this device only."
     off: "Off"
     seconds: "{count}s"
+  _postButtonLabel:
+    post: "Post"
+    setting: "Show text on the post button"
+    settingCaption: "Shows the word \"Post\" next to the arrow icon on the post form's post button. When replying, quoting, scheduling, or saving a draft, it shows that action's name instead."
   _postFormMotion:
     waiting: "Waiting"
     sending: "Sending"

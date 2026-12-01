@@ -126,9 +126,10 @@ describe('redesigned preferences search index', () => {
 		}
 	});
 	test('legacy and new preference controls are each materialized exactly once', () => {
-		expect(preferenceControls).toHaveLength(110);
+		// 2026-11-29: 投稿ボタンの文字（hataPostButtonLabel）で +1
+		expect(preferenceControls).toHaveLength(111);
 		expect(preferenceAuxiliaryControls).toHaveLength(18);
-		expect(settingsInventoryKeys).toHaveLength(128);
+		expect(settingsInventoryKeys).toHaveLength(129);
 		const merged = mergeRedesignedPreferenceSearchItems(generatedLegacyControls());
 		const preferenceDescriptors = merged.filter(item => item.route === '/settings/preferences');
 		expect(preferenceDescriptors).toHaveLength(settingsInventoryKeys.length + 1);
@@ -344,7 +345,7 @@ describe('redesigned preferences search index', () => {
 		source.relatedIds = source.related.map(relation => relation.stableId);
 		source.relatedTotal = beforeTotal + 1;
 		suppressLegacyPreferenceSearchMarkers(catalog);
-		expect(markers).toHaveLength(128);
+		expect(markers).toHaveLength(129);
 		for (const descriptor of markers) {
 			expect(descriptor.searchable).toBe(false);
 			expect(descriptor.related).toEqual([]);

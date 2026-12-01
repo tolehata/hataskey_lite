@@ -1204,6 +1204,10 @@ export const PREF_DEF = definePreferences({
 	'postFormVisibilityBorder.color.specified': {
 		default: '#f56c6c',
 	},
+	// 旗鯖fork(2026-11-29 利用者の指示): 投稿フォームの投稿ボタン（「↑」だけ）の横に「投稿」の文字を出す
+	hataPostButtonLabel: {
+		default: false,
+	},
 
 	// ======== フォント設定 ========
 	'hataFont.id': {

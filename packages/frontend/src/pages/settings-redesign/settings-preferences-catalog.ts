@@ -57,6 +57,8 @@ export const preferenceContainerKeys = [
 	'useBlurEffectForModal', 'useGroupedNotifications', 'useNativeUiForVideoAudioPlayer', 'useReactionPickerForContextMenu',
 	'useStickyIcons', 'welcomeBackToast',
 	'postFormVisibilityBorder.enabled', 'postFormVisibilityBorder.width', 'postFormVisibilityBorder.color.public', 'postFormVisibilityBorder.color.home', 'postFormVisibilityBorder.color.followers', 'postFormVisibilityBorder.color.specified',
+	// 旗鯖fork(2026-11-29): 投稿ボタンに「投稿」の文字を出す
+	'hataPostButtonLabel',
 ] as const;
 export type PreferenceContainerKey = typeof preferenceContainerKeys[number];
 
@@ -115,6 +117,7 @@ const placements: Readonly<Record<PreferenceContainerKey, Placement>> = {
 	'postFormVisibilityBorder.color.home': { destinationId: 'hataskey-ui-s' },
 	'postFormVisibilityBorder.color.followers': { destinationId: 'hataskey-ui-s' },
 	'postFormVisibilityBorder.color.specified': { destinationId: 'hataskey-ui-s' },
+	hataPostButtonLabel: { destinationId: 'timeline-post-form' },
 	keepCw: { destinationId: 'timeline-post-form' }, keepScreenOn: { destinationId: 'misskey-accessibility' },
 	limitWidthOfReaction: { destinationId: 'timeline-note-display' }, loadRawImages: { destinationId: 'timeline-note-display' },
 	makeEveryTextElementsSelectable: { destinationId: 'misskey-accessibility' }, mediaListWithOneImageAppearance: { destinationId: 'display-preferences' },
@@ -224,6 +227,7 @@ const labelValues: Readonly<Record<PreferenceContainerKey, string>> = {
 	'postFormVisibilityBorder.color.home': i18n.ts._hata._customSettings._general.home,
 	'postFormVisibilityBorder.color.followers': i18n.ts._hata._customSettings._general.followers,
 	'postFormVisibilityBorder.color.specified': i18n.ts._hata._customSettings._general.direct,
+	hataPostButtonLabel: i18n.ts._hata._postButtonLabel.setting,
 	keepCw: i18n.ts.keepCw,
 	keepScreenOn: i18n.ts.keepScreenOn,
 	limitWidthOfReaction: i18n.ts.limitWidthOfReaction,
@@ -294,6 +298,7 @@ const captionValues: Readonly<Partial<Record<PreferenceContainerKey, readonly st
 	'postFormVisibilityBorder.color.home': [i18n.ts._hata._customSettings._general.postFormBorder],
 	'postFormVisibilityBorder.color.followers': [i18n.ts._hata._customSettings._general.postFormBorder],
 	'postFormVisibilityBorder.color.specified': [i18n.ts._hata._customSettings._general.postFormBorder],
+	hataPostButtonLabel: [i18n.ts._hata._postButtonLabel.settingCaption],
 	emojiAdditionNotice: [i18n.ts._hata._navbarNotice.emojiSettingDescription, i18n.ts._hata._navbarNotice.deliveryDescription],
 	hourlyTimeNotice: [i18n.ts._hata._navbarNotice.timeSettingDescription, i18n.ts._hata._navbarNotice.deliveryDescription],
 	hemisphere: [i18n.ts._hemisphere.caption],

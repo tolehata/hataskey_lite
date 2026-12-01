@@ -37,7 +37,9 @@ const navbarKeys = ['emojiAdditionNotice', 'hourlyTimeNotice'];
 const visibilityBorderKeys = ['postFormVisibilityBorder.enabled', 'postFormVisibilityBorder.width', 'postFormVisibilityBorder.color.public', 'postFormVisibilityBorder.color.home', 'postFormVisibilityBorder.color.followers', 'postFormVisibilityBorder.color.specified'];
 // 旗鯖fork(2026-11-26): 公開範囲のコピーのボタンは新しい設定画面にだけある
 const noteFooterKeys = ['showCopyVisibilityButtonInNoteFooter'];
-const newKeys = [...navbarKeys, ...visibilityBorderKeys, ...noteFooterKeys];
+// 旗鯖fork(2026-11-29): 投稿ボタンに「投稿」の文字を出す設定も、旧画面では旗鯖カスタム側にだけある
+const postButtonKeys = ['hataPostButtonLabel'];
+const newKeys = [...navbarKeys, ...visibilityBorderKeys, ...noteFooterKeys, ...postButtonKeys];
 
 describe('redesigned preferences inventory', () => {
 	it('shares all six visibility border models with the old control and keeps disabled rows searchable', () => {
@@ -74,7 +76,7 @@ describe('redesigned preferences inventory', () => {
 
 	it('retains every legacy container alongside the new-settings-only navbar switches ', () => {
 		expect(oldContainers).toHaveLength(101);
-		expect(preferenceContainerKeys).toHaveLength(110);
+		expect(preferenceContainerKeys).toHaveLength(111);
 		expect(new Set(preferenceContainerKeys.filter(key => !newKeys.includes(key)))).toEqual(new Set(oldContainers));
 		for (const key of newKeys) {
 			expect(oldContainers).not.toContain(key);
@@ -99,8 +101,8 @@ describe('redesigned preferences inventory', () => {
 	});
 
 	it('has one manifest destination for all settings and auxiliary controls', () => {
-		expect(preferenceControls).toHaveLength(110);
-		expect(settingsInventoryKeys).toHaveLength(128);
+		expect(preferenceControls).toHaveLength(111);
+		expect(settingsInventoryKeys).toHaveLength(129);
 		assertPreferenceInventory(preferenceControls, preferenceAuxiliaryControls);
 		for (const item of [...preferenceControls, ...preferenceAuxiliaryControls]) expect(preferenceDestinationIds).toContain(item.destinationId);
 	});

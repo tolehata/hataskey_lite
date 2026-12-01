@@ -125,6 +125,7 @@ export function createSettingsPreferenceModels(): SettingsPreferenceModels {
 		'postFormVisibilityBorder.color.home': unknownRef(prefer.model('postFormVisibilityBorder.color.home')),
 		'postFormVisibilityBorder.color.followers': unknownRef(prefer.model('postFormVisibilityBorder.color.followers')),
 		'postFormVisibilityBorder.color.specified': unknownRef(prefer.model('postFormVisibilityBorder.color.specified')),
+		hataPostButtonLabel: unknownRef(prefer.model('hataPostButtonLabel')),
 		keepCw: unknownRef(prefer.model('keepCw')),
 		keepScreenOn: unknownRef(prefer.model('keepScreenOn')),
 		limitWidthOfReaction: unknownRef(prefer.model('limitWidthOfReaction')),

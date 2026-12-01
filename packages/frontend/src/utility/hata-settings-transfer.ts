@@ -77,6 +77,7 @@ const generalPreferenceKeys = [
 	'showHashtagButtonInPostForm', 'timelineAnimationDirection',
 	'postFormVisibilityBorder.enabled', 'postFormVisibilityBorder.width', 'postFormVisibilityBorder.color.public',
 	'postFormVisibilityBorder.color.home', 'postFormVisibilityBorder.color.followers', 'postFormVisibilityBorder.color.specified',
+	'hataPostButtonLabel',
 ] as const satisfies readonly PreferenceKey[];
 
 // お知らせ既読・チュートリアル完了などの進行状態は「設定」ではないため含めない。

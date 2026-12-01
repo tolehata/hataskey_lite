@@ -3840,6 +3840,10 @@ _hata:
     settingCaption: "按下发帖按钮后，按钮会先倒数再发送。倒数期间再按一次可立即发帖，点右侧的 ✕ 可取消。适用于普通帖子、回复和引用，不用于编辑、定时发帖和草稿。此设置仅保存在本设备。"
     off: "不使用"
     seconds: "{count} 秒"
+  _postButtonLabel:
+    post: "发帖"
+    setting: "在发帖按钮上显示文字"
+    settingCaption: "在发帖框的发帖按钮上，于箭头图标旁显示“发帖”文字。回复、引用、定时发帖或保存草稿时，显示相应的名称。"
   _postFormMotion:
     waiting: "等待中"
     sending: "发送中"
