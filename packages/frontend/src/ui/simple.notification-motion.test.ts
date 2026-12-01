@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { App } from 'vue';
 import MkHataskeyNotificationToasts from '@/components/MkHataskeyNotificationToasts.vue';
 import MkNotificationToastRing from '@/components/MkNotificationToastRing.vue';
+// Hataskey hata-14.1 (262d405a83): simple.vue renders the navbar ring through this wrapper, which reads the elapsed Ref itself.
+import HataNavbarNotificationRing from '@/components/HataNavbarNotificationRing.vue';
 import { createHataskeyNotificationToasts, getToastDuration, NOTIFICATION_TOAST_DURATION } from '@/utility/hataskey-notification-toast.js';
 import { notificationToastsSuppressed } from '@/utility/notification-toast-suppression.js';
 import { prefer } from '@/preferences.js';
@@ -59,7 +61,7 @@ function opening(node: ElementNode): string {
 // Retain production ancestor attributes and the actual notification viewport /
 // bloom. Unrelated navigation contents are a fixed geometry input, not UI copies.
 function notificationTemplate(node: ElementNode): string {
-	if (prop(node, 'ref') === 'notificationTargetEl' || prop(node, 'ref') === 'notificationBloomEl' || node.tag === 'MkNotificationToastRing') return node.loc.source;
+	if (prop(node, 'ref') === 'notificationTargetEl' || prop(node, 'ref') === 'notificationBloomEl' || node.tag === 'MkNotificationToastRing' || node.tag === 'HataNavbarNotificationRing') return node.loc.source;
 	if (prop(node, 'class') === '$style.topPillNav') return `${opening(node)}navigation</${node.tag}>`;
 	const children = node.children.filter((child): child is ElementNode => child.type === 1).map(notificationTemplate).join('');
 	return children ? `${opening(node)}${children}</${node.tag}>` : '';
@@ -184,7 +186,7 @@ function fixture(options: { mobile?: boolean; native?: boolean } = {}) {
 	const context = createHataskeyNotificationToasts(Vue.computed(() => !isDesktop.value), Vue.computed(() => nativeNavbarVisible.value && showTopBar.value), Vue.computed(() => nativeNavbarVisible.value));
 	const topNavStackEl = Vue.ref<HTMLElement | null>(null);
 	const root = Vue.defineComponent({
-		components: { MkHataskeyNotificationToasts, MkNotificationToastRing },
+		components: { MkHataskeyNotificationToasts, MkNotificationToastRing, HataNavbarNotificationRing },
 		setup() {
 			const bindings = {
 				ref: Vue.ref, shallowRef: Vue.shallowRef, computed: Vue.computed, watch: Vue.watch, nextTick: Vue.nextTick,

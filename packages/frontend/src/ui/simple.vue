@@ -205,11 +205,11 @@ SPDX-License-Identifier: AGPL-3.0-only
 				:class="[$style.topBar, footerIsDark ? $style.topBarDark : $style.topBarLight]"
 			>
 				<div ref="topNavStackEl" :class="$style.topNavStack" :data-navbar-notice="navbarNotificationKind" :data-notification-sizing="navbarNotificationSizing" :data-pull-active="pullRefresh.active.value" :data-pull-phase="pullRefresh.state.value.phase" :data-pull-motion="newNotesMotionEnabled" :style="[navbarNotificationWidthStyle, pullRefresh.style.value, navbarPullFrameStyle]">
-					<div ref="notificationOutlineEl" :class="$style.topPillFrame" :aria-busy="nativeNavbarVisible && pendingApiRequestsCount > 0">
+					<div ref="notificationOutlineEl" :class="$style.topPillFrame" :aria-busy="nativeNavbarVisible && apiBusy">
 						<div v-if="navbarNotificationShowing" ref="notificationBloomEl" :class="$style.notificationBloom" :data-leaving="navbarNotificationLeaving" aria-hidden="true">
-							<MkNotificationToastRing :target="notificationBloomEl" :elapsed="newNotesMotionEnabled ? navbarNotificationElapsed : navbarNotificationDuration" :duration="navbarNotificationDuration" integrated :motion="newNotesMotionEnabled"/>
+							<HataNavbarNotificationRing :target="notificationBloomEl" :source="navbarNotificationRingSource" :motion="newNotesMotionEnabled"/>
 						</div>
-						<MkNavbarLoadingRing v-if="nativeNavbarVisible" :target="notificationOutlineEl" :active="pendingApiRequestsCount > 0" :motion="newNotesMotionEnabled" @visibleChange="navbarLoadingVisible = $event"/>
+						<MkNavbarLoadingRing v-if="nativeNavbarVisible" :target="notificationOutlineEl" :active="apiBusy" :motion="newNotesMotionEnabled" @visibleChange="navbarLoadingVisible = $event"/>
 						<div ref="navbarPullPillEl" :class="$style.topPill" :data-notification="navbarNotificationShowing" :data-new-notes="!!navbarNewNotesContent">
 							<div :class="$style.navbarPullContent" :inert="pullRefresh.state.value.height > 8" :aria-hidden="pullRefresh.state.value.height > 8">
 								<div ref="notificationTargetEl" :class="$style.notificationViewport" :data-mobile="!isDesktop" :style="{ height: `${navbarNotificationShowing ? navbarNotificationHeight : 0}px` }"></div>
@@ -465,7 +465,7 @@ import MkNavbarLoadingRing from '@/components/MkNavbarLoadingRing.vue';
 import { pendingApiRequestsCount } from '@/utility/misskey-api.js';
 import { createHataskeyNotificationToasts, getToastDuration, hataskeyNotificationToastsKey, NOTIFICATION_TOAST_DURATION } from '@/utility/hataskey-notification-toast.js';
 import type { HataskeyNavbarNotice } from '@/utility/hataskey-notification-toast.js';
-import MkNotificationToastRing from '@/components/MkNotificationToastRing.vue';
+import HataNavbarNotificationRing from '@/components/HataNavbarNotificationRing.vue';
 import { attachNavbarPullGesture, createNavbarPullRefresh, navbarPullRefreshKey, notificationNavbarPullKey } from '@/utility/navbar-pull-refresh.js';
 import { useHataskeyNavbarNotices } from '@/composables/use-hataskey-navbar-notices.js';
 import { attachIOSViewportRecovery } from '@/utility/ios-viewport-recovery.js';
@@ -1737,6 +1737,11 @@ const navbarNotificationSizing = ref(false);
 const navbarNotificationHeight = ref(64);
 const navbarNotificationElapsed = ref(0);
 const navbarNotificationDuration = ref(NOTIFICATION_TOAST_DURATION);
+// Hataskey fork(2026-11-30 軽量化): 通知の輪の経過時間は毎フレーム変わるので、このテンプレートでは読まずに Ref のまま輪へ渡す
+// （ここで読むと simple.vue 全体が毎フレーム描き直される）。ふつうのオブジェクトに入れるとテンプレートで自動で開かれない
+const navbarNotificationRingSource = { elapsed: navbarNotificationElapsed, duration: navbarNotificationDuration };
+// API の待ちは「あるか無いか」だけを見る（件数が 1→2→1 と変わるたびに全体を描き直さない）
+const apiBusy = computed(() => pendingApiRequestsCount.value > 0);
 const navbarNotificationKind = ref<HataskeyNavbarNotice['kind']>();
 const navbarNotificationHeldWidth = ref(0);
 const navbarNotificationWidthStyle = computed(() => navbarNotificationHeldWidth.value > 0 ? { width: `${navbarNotificationHeldWidth.value}px` } : {});
