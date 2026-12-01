@@ -81,8 +81,9 @@ const filmActive = computed(() => opened.value && contentReady.value && !changin
 // 映像に渡すのは「動かしてよい環境か」だけ。閉じかけ（opened=false）では active が止め、静止画には切り替えない
 // 旗鯖fork(本家 2026-11-27 の裁定「いつも再生する」を引き継ぐ): 映像は OS の「動きを減らす」を見ない。
 // Windows の「アニメーション効果」がオフだと Firefox だけがこれを立て、映像が静止画になっていた（Chromium は立てない）。
-// 静止画にするのは Hataskey のアニメーション設定がオフのときと、タブが裏のときだけ（モーダルの開閉の動きは今までどおり reduced で止める）
-const filmMotion = computed(() => prefer.r.animation.value && documentVisible.value);
+// 旗鯖fork(lite-14.0b 利用者の指示): Hataskey のアニメーション設定がオフでも映像は再生する。静止画にするのはタブが裏のときだけ
+// （モーダルの開閉の動きと見出しの言葉の入れ替えは、今までどおりアニメーション設定と reduced で止める）
+const filmMotion = computed(() => documentVisible.value);
 const modalMotionPreset = computed<'none' | 'dissolve' | undefined>(() => !documentVisible.value ? 'none' : !prefer.r.animation.value || reduced.value ? 'none' : contentReady.value ? 'dissolve' : undefined);
 const reveal = createReveal();
 let transitionRevision = 0;

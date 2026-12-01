@@ -19,7 +19,7 @@ import type { Orientation } from './film/layout.js';
 const props = defineProps<{
 	/** そのページを見ているあいだだけ true（ページ移動・閉じるで false） */
 	active: boolean;
-	/** false なら静止画（アニメーション設定オフ・動きを減らす設定・タブが裏） */
+	/** false なら静止画（タブが裏）。アニメーション設定・動きを減らす設定では止めない（lite-14.0b） */
 	motion: boolean;
 }>();
 

@@ -413,8 +413,9 @@ describe('production update introduction', () => {
 	});
 	// 旗鯖fork(本家 2026-11-27 の裁定「いつも再生する」を引き継ぐ): 映像は OS の「動きを減らす」を見ない
 	// （Windows の「アニメーション効果」がオフだと Firefox だけがこれを立て、映像が静止画になっていた）。
-	// 静止画にするのは Hataskey のアニメーション設定がオフのときと、タブが裏のときだけ。モーダルの開閉の動きは今までどおり止める
-	test.each([['preference', 'false'], ['reduced', 'true'], ['hidden', 'false']])('%s disables modal motion; the film motion is %s', async (setting, film) => {
+	// 旗鯖fork(lite-14.0b 利用者の指示): Hataskey のアニメーション設定がオフでも映像は再生する。静止画にするのはタブが裏のときだけ。
+	// モーダルの開閉の動きは今までどおり止める
+	test.each([['preference', 'true'], ['reduced', 'true'], ['hidden', 'false']])('%s disables modal motion; the film motion is %s', async (setting, film) => {
 		prefer.r.animation.value = setting !== 'preference'; reduced = setting === 'reduced'; hidden = setting === 'hidden';
 		await mount();
 		expect(requiredElement('[data-modal]').getAttribute('data-motion-preset')).toBe('none');
