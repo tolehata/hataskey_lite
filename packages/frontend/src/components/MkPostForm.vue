@@ -41,7 +41,8 @@ SPDX-License-Identifier: AGPL-3.0-only
 				<span v-if="!localOnly"><i class="ti ti-rocket"></i></span>
 				<span v-else><i class="ti ti-rocket-off"></i></span>
 			</button>
-			<button ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.headerRightItem" @click="playHataIconMotion($event, 'more-dots', 540); showOtherSettings()"><i class="ti ti-dots"></i></button>
+			<!-- Hataskey fork(2026-11-30 利用者の指示): スマホ（長押しで投稿のメニューを開く端末）では「…」を出さない。中身は「↑」の長押しと同じ -->
+			<button v-if="!menuByLongPress" ref="otherSettingsButton" v-tooltip="i18n.ts.other" class="_button" :class="$style.headerRightItem" @click="playHataIconMotion($event, 'more-dots', 540); showOtherSettings()"><i class="ti ti-dots"></i></button>
 			<!-- 旗鯖fork(2026-11-19 利用者の指示): 投稿ボタンは「↑」だけ（送ると ✔）。投稿のメニュー（▼）は離して置き、スマホでは出さずに「↑」の長押しで開く（初めの1回だけ吹き出しで案内）。
 			     投稿できないあいだも長押しでメニューを開けるよう、disabled ではなく aria-disabled にして、押しても投稿しない -->
 			<div :class="$style.submit">
