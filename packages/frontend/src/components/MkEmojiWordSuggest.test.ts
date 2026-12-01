@@ -175,6 +175,55 @@ describe('MkEmojiWordSuggest', () => {
 		expect(view.onClose).toHaveBeenCalledOnce();
 	});
 
+	// 2026-11-29 利用者の報告：選んで名前が太字になると候補が広がり、1行に入る数が変わっていた
+	describe('選ぶ・選び直すで幅が変わらない（1行に入る数が変わらない）', () => {
+		test('名前は太字の幅を常に確保する（data-text に同じ名前を持ち、::after で太字ぶんを取る）', async () => {
+			const view = mount({ selecting: false });
+			const names = () => view.chips().map(c => c.querySelector<HTMLElement>('[data-name]'));
+			expect(names().map(n => n?.getAttribute('data-text'))).toEqual(['nemui', 'nemui_neko', 'suyaa']);
+			expect(names().map(n => n?.textContent)).toEqual(['nemui', 'nemui_neko', 'suyaa']);
+			view.props.selecting = true;
+			await nextTick();
+			expect(names().map(n => n?.getAttribute('data-text'))).toEqual(['nemui', 'nemui_neko', 'suyaa']);
+		});
+
+		test('帯の案内は、選ぶ前・選んでいる最中の両方の文言を重ねて置き、見せる方だけを切り替える', async () => {
+			const view = mount({ selecting: false });
+			const rows = () => [...view.el()!.querySelectorAll<HTMLElement>('[data-hint-row]')];
+			const visible = () => rows().filter(r => !r.hasAttribute('data-hidden')).map(r => r.dataset.hintRow);
+			expect(rows().map(r => r.dataset.hintRow)).toEqual(['selecting', 'idle']);
+			expect(visible()).toEqual(['idle']);
+			view.props.selecting = true;
+			await nextTick();
+			expect(rows().map(r => r.dataset.hintRow)).toEqual(['selecting', 'idle']);
+			expect(visible()).toEqual(['selecting']);
+		});
+
+		test('置き換わる言葉が候補ごとに違っても、全部を重ねて置き、選んだ候補の言葉だけ見せる', async () => {
+			const mixed = [{ name: 'neko', word: 'ねこ', length: 2 }, { name: 'koneko', word: 'こねこ', length: 3 }];
+			const view = mount({ items: mixed, selecting: true, focus: 0 });
+			const words = () => [...view.el()!.querySelectorAll<HTMLElement>('[data-word] b')];
+			const shown = () => words().filter(w => !w.hasAttribute('data-hidden')).map(w => w.textContent);
+			expect(words().map(w => w.textContent)).toEqual(['ねこ', 'こねこ']);
+			expect(shown()).toEqual(['ねこ']);
+			view.props.focus = 1;
+			await nextTick();
+			expect(words().map(w => w.textContent)).toEqual(['ねこ', 'こねこ']);
+			expect(shown()).toEqual(['こねこ']);
+		});
+
+		test('細い帯の :名前: は全候補ぶんを重ねて置き、選んだ候補だけ見せる', async () => {
+			const view = mount({ density: 'compact', selecting: true, focus: 0 });
+			const codes = () => [...view.el()!.querySelectorAll<HTMLElement>('[data-word] small > span')];
+			const shown = () => codes().filter(c => !c.hasAttribute('data-hidden')).map(c => c.textContent);
+			expect(codes().map(c => c.textContent)).toEqual([':nemui:', ':nemui_neko:', ':suyaa:']);
+			expect(shown()).toEqual([':nemui:']);
+			view.props.focus = 1;
+			await nextTick();
+			expect(shown()).toEqual([':nemui_neko:']);
+		});
+	});
+
 	test('ボタンの mousedown は preventDefault（入力欄のフォーカスを奪わない）', () => {
 		const view = mount();
 		const ev = new MouseEvent('mousedown', { bubbles: true, cancelable: true });

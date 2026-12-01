@@ -23,9 +23,15 @@ body へ Teleport して position: fixed で置く（投稿ダイアログ・デ
 			<span><b>{{ copy.replace.replace('{word}', currentWord) }}</b></span>
 			<span v-if="items.length > 1">{{ items.length }}</span>
 		</div>
+		<!-- 2026-11-29 利用者の報告：選び直すたびに幅が変わると一覧の幅も変わり、1行に入る候補の数が変わる。
+		     言葉・:名前: は全候補ぶんを同じ升に重ねて置き（いちばん長いものの幅を常に取る）、選んだものだけ見せる -->
 		<span v-else-if="density !== 'touch'" data-word :class="$style.word" :data-on="selecting ? 'true' : undefined">
-			<b>{{ currentWord }}</b>
-			<small v-if="density === 'compact'">:{{ items[focus]?.name }}:</small>
+			<span :class="$style.stack">
+				<b v-for="w in words" :key="w" :data-hidden="w === currentWord ? undefined : 'true'">{{ w }}</b>
+			</span>
+			<small v-if="density === 'compact'" :class="$style.stack">
+				<span v-for="(item, i) in items" :key="item.name" :data-hidden="i === focus ? undefined : 'true'">:{{ item.name }}:</span>
+			</small>
 		</span>
 		<div ref="listEl" data-list data-wrap="true" :class="$style.list" :style="{ maxHeight: `${listMaxHeight}px` }">
 			<button
@@ -46,12 +52,14 @@ body へ Teleport して position: fixed で置く（投稿ダイアログ・デ
 				@click.capture.stop="onChipClick(i)"
 			><!-- 捕捉段階で受ける：中の絵文字の部品（MkCustomEmoji）は自分のクリックで伝播を止めるので、通常の @click だと絵を押したときに届かない -->
 				<MkCustomEmoji :name="`:${item.name}:`" :normal="true" :fallbackToImage="true" :class="$style.emoji"/>
-				<span :class="$style.name">{{ item.name }}</span>
+				<!-- 選ぶと名前が太字になる。太字の幅を ::after（data-text）で常に取っておき、選んでも候補が広がらないようにする -->
+				<span data-name :data-text="item.name" :class="$style.name"><span :class="$style.nameText">{{ item.name }}</span></span>
 			</button>
 		</div>
+		<!-- 案内は選んでいる最中の方が長い。両方を重ねて置いて長い方の幅を常に取る（一覧の幅を変えない） -->
 		<span v-if="variant === 'strip' && density === 'normal'" :class="$style.hint">
-			<template v-if="selecting"><kbd>Tab</kbd>{{ copy.next }} <kbd>Enter</kbd>{{ copy.insert }} <kbd>Esc</kbd></template>
-			<template v-else><kbd>Tab</kbd>{{ copy.choose }} <kbd>Esc</kbd></template>
+			<span data-hint-row="selecting" :data-hidden="selecting ? undefined : 'true'"><kbd>Tab</kbd>{{ copy.next }} <kbd>Enter</kbd>{{ copy.insert }} <kbd>Esc</kbd></span>
+			<span data-hint-row="idle" :data-hidden="selecting ? 'true' : undefined"><kbd>Tab</kbd>{{ copy.choose }} <kbd>Esc</kbd></span>
 		</span>
 		<button
 			v-if="variant === 'strip' && density !== 'normal'"
@@ -130,6 +138,8 @@ const listEl = useTemplateRef('listEl');
 const bubbleWidth = ref(0);
 
 const currentWord = computed(() => props.items[props.focus]?.word ?? props.items[0]?.word ?? '');
+/** 候補に出ている言葉（重複なし）。全部を重ねて置き、幅をいちばん長い言葉に揃える */
+const words = computed(() => [...new Set(props.items.map(item => item.word))]);
 const gap = computed(() => props.variant === 'bubble' ? BUBBLE_GAP : STRIP_GAP);
 
 /** 上に置いたときに一覧へ使える高さ */
@@ -329,21 +339,64 @@ onBeforeUnmount(cancelPress);
 	pointer-events: none;
 }
 
+/* Hataskey fork(2026-11-29): 中身を同じ升に重ねる入れ物。いちばん広いものの幅を常に取り、見せない方は visibility で隠す
+   （display: none だと幅が消えて、選び直すたびに一覧の幅＝1行に入る候補の数が変わる） */
+.stack {
+	display: inline-grid;
+	grid-template-columns: minmax(0, 1fr);
+
+	> * {
+		grid-area: 1 / 1;
+		justify-self: start;
+		max-width: 100%;
+		min-width: 0;
+	}
+
+	> [data-hidden] { visibility: hidden; }
+}
+
 .name {
+	display: inline-grid;
+	grid-template-columns: minmax(0, 1fr);
 	font-size: 12px;
 	white-space: nowrap;
 	color: color-mix(in srgb, var(--sgc-fg) 72%, transparent);
+
+	/* 選んだときの太字ぶんの幅を、選ぶ前から取っておく（見えない影） */
+	&::after {
+		content: attr(data-text);
+		font-weight: 600;
+		visibility: hidden;
+		pointer-events: none;
+		user-select: none;
+	}
+}
+
+.nameText, .name::after {
+	grid-area: 1 / 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .hint {
 	flex: none;
 	min-height: 44px;
-	display: flex;
+	display: grid;
 	align-items: center;
-	gap: 6px;
 	font-size: 11px;
 	white-space: nowrap;
 	color: color-mix(in srgb, var(--sgc-fg) 55%, transparent);
+
+	/* 選ぶ前・選んでいる最中の案内を重ねて置く（長い方の幅を常に取る） */
+	> span {
+		grid-area: 1 / 1;
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+
+	> [data-hidden] { visibility: hidden; }
 }
 
 kbd {
@@ -397,6 +450,8 @@ kbd {
 			font-size: 10.5px;
 			font-weight: 600;
 			color: var(--sgc-fg);
+
+			> span { overflow: hidden; text-overflow: ellipsis; }
 		}
 	}
 }
