@@ -96,6 +96,8 @@ describe('film timeline', () => {
 		expect(filmState(23).dissolve).toBeGreaterThan(0.9);
 		expect(filmState(FILM_POSTER_TIME).heroIn).toBe(1);
 		expect(filmState(FILM_POSTER_TIME).loginIn).toBe(1);
+		// 静止画にカーソルの丸を残さない（現れかけの半透明の丸が統計の欄に重なっていた）
+		expect(filmState(FILM_POSTER_TIME).cursorAlpha).toBe(0);
 	});
 
 	test('the countdown digits count 3, 2, 1 and end on 1', () => {

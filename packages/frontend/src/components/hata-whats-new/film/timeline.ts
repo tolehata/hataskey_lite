@@ -5,7 +5,8 @@
 // → 投稿前カウントダウンのあとノートがタイムラインへ → サイドメニューからログアウト → ログイン画面 → ログインしてホームへ。
 
 export const FILM_DURATION = 30;
-export const FILM_POSTER_TIME = 26.5;
+// 静止画のコマ。ログイン画面が出そろい（heroIn は 25.8 秒で 1）、カーソルが現れる前（26.3 秒から）の時刻にする
+export const FILM_POSTER_TIME = 26.2;
 export const FILM_CUES = { home: 0, highlights: 5.5, compose: 10.5, send: 15.5, logout: 20.5, login: 24, back: 28 } as const;
 export type FilmScene = keyof typeof FILM_CUES;
 
