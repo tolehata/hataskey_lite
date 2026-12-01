@@ -641,7 +641,7 @@ describe('settings control search index V2', () => {
 		expect(storageTargets('reactionAcceptance').map(descriptor => descriptor.stableId)).toHaveLength(1);
 		expect(storageTargets('realtimeMode').map(descriptor => descriptor.stableId)).toHaveLength(1);
 		const audit = collectSettingsStorageKeyAuditV2(input);
-		expect(audit.counts).toEqual({ preference: 296, pizzax: 105, local: 83 });
+		expect(audit.counts).toEqual({ preference: 296, pizzax: 105, local: 84 });
 		// hataskey Lite withdrew UI S; its profile and device keys stay defined but are classified as deprecated.
 		for (const key of ['hataskeyUi3BottomNav', 'hataskeyUi3ComposerPosition', 'hataskeyUi3TimelineBackground', 'hataskeyUi3SideMenuBackground', 'hataskeyUi3RightPaneBackground', 'hataskeyUi3GlassDensity', 'hataskeyUi3RssEnabled', 'hataskeyUi3RssFeeds', 'hataskeyUi3RssAutoSwitch', 'hataskeyUi3RssReadSeconds', 'hataskeyUi3RssReadMode']) {
 			expect(audit.items.find(item => item.kind === 'preference' && item.key === key), key).toMatchObject({ disposition: 'deprecated', descriptorStableIds: [] });
@@ -660,7 +660,7 @@ describe('settings control search index V2', () => {
 			expect(old[0]?.storageRefs, key).toContainEqual({ kind: 'pref', key });
 			expect(audit.items.find(item => item.kind === 'preference' && item.key === key), key).toMatchObject({ disposition: 'catalog-control', descriptorStableIds: old.map(item => item.stableId) });
 		}
-		expect(audit.items).toHaveLength(484);
+		expect(audit.items).toHaveLength(485);
 		expect(audit.items.every(item => item.reason.length > 0)).toBe(true);
 		expect(audit.items.every(item => item.descriptorStableIds.length > 0
 			? item.disposition === 'catalog-control' || item.disposition === 'catalog-group'
@@ -673,7 +673,7 @@ describe('settings control search index V2', () => {
 			'pizzax:catalog-control': 8, 'pizzax:catalog-group': 1, 'pizzax:runtime': 9,
 			'pizzax:migration': 3, 'pizzax:cache': 2, 'pizzax:deprecated': 78, 'pizzax:internal': 4,
 			'local:catalog-control': 13, 'local:runtime': 4, 'local:migration': 21,
-			'local:cache': 21, 'local:deprecated': 7, 'local:internal': 17,
+			'local:cache': 21, 'local:deprecated': 7, 'local:internal': 18,
 		});
 		expect(audit.items.filter(item => item.kind === 'pizzax' && item.disposition === 'catalog-control')
 			.map(item => item.key).sort()).toEqual([
@@ -723,7 +723,7 @@ describe('settings control search index V2', () => {
 	test('実Vite入力でもstorage key XOR監査を実行し、runtime evidence変更を再生成対象にする', async () => {
 		const inventory = await collectRealSettingsInventory();
 		const audit = await collectSettingsStorageKeyAuditFromRepositoryV2(process.cwd(), inventory.files, inventory.descriptors);
-		expect(audit.counts).toEqual({ preference: 296, pizzax: 105, local: 83 });
+		expect(audit.counts).toEqual({ preference: 296, pizzax: 105, local: 84 });
 		for (const key of ['emojiAdditionNotice', 'hourlyTimeNotice']) {
 			expect(audit.items.find(item => item.kind === 'preference' && item.key === key)).toMatchObject({
 				disposition: 'catalog-control',

@@ -33,7 +33,9 @@ import * as os from '@/os.js';
 import { cleanupStaleUiElements } from '@/utility/ui-cleanup.js';
 import { fetchMutedUsers, refreshMutedUsers } from '@/utility/muted-users.js';
 import { hideMutedReactionsLocal } from '@/utility/hatasaba-device-prefs.js';
-import { enqueueHataDialog } from '@/utility/hata-dialog-queue.js';
+import { enqueueHataDialog, holdHataDialogs, releaseHataDialogs } from '@/utility/hata-dialog-queue.js';
+import { applyHataUpdate, clearHataUpdateCelebrate, readHataUpdateCelebrate } from '@/utility/hata-apply-update.js';
+import { clearCache } from '@/utility/clear-cache.js';
 import { startHataPwaSuggest } from '@/utility/hata-pwa-suggest-boot.js';
 import { HATA_WHATS_NEW } from '@/utility/hata-whats-new.js';
 import { acceptNotificationUnreadState } from '@/utility/notification-unread-state.js';
@@ -41,6 +43,11 @@ import { migrateWelcomeBackToast } from '@/utility/welcome-back-toast-migration.
 import { startAutoRenoteActivityTracker } from '@/utility/auto-renote-activity.js';
 
 export async function mainBoot() {
+	// Hataskey fork(2026-11-30): 起動の間は案内の待ち行列を止める（新しい版ならキャッシュを消す前に何も開かないように）。
+	// 起動が途中で転んでも案内が永久に出なくならないよう、しばらくしたら止めるのをやめる（版の適用を始めたら取り消す）
+	holdHataDialogs();
+	const dialogReleaseFallback = window.setTimeout(releaseHataDialogs, 30_000);
+
 	cleanupStaleUiElements();
 
 	// 旗鯖fork: 柔らかい転換アニメーションは強制ON。preference値が反転トグル仕様で、
@@ -114,23 +121,41 @@ export async function mainBoot() {
 	⚠️同時に開くと重なるうえ、MkUpdated を閉じると clearCache() がページを再読み込みするため、
 	  後続のダイアログが道連れで消えていた（利用者報告）。
 	⚠️「表示済み」の記録は閉じられたときだけ付ける。途中で再読み込みが挟まっても次回起動で出る。
+
+	Hataskey fork(2026-11-30 利用者の指示): 新しい版を検知したら、案内を出す**前に**「適用中です」の案内つきで
+	キャッシュを消して再読み込みする（もう「キャッシュをクリアしますか？」とは聞かない）。
+	待ち行列は起動のはじめ（holdHataDialogs）から止めてあるので、ほかの案内も開きかけない。
+	更新のお祝いは再読み込みのあと、目印（hataUpdateCelebrate）を見ていちばん先に出す。
 	*/
 	if ((isClientUpdated || isClientMigrated) && $i) {
-		enqueueHataDialog(() => new Promise<void>(resolve => {
-			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUpdated.vue')), {}, {
-				closed: () => { dispose(); resolve(); },
-			});
-		}));
+		if (isClientMigrated) {
+			miLocalStorage.removeItem('neverShowDonationInfo');
+			miLocalStorage.removeItem('latestDonationInfoShownAt');
+		}
+		window.clearTimeout(dialogReleaseFallback);
+		// 再読み込みするなら、ここから先は何も出さない（待ち行列も止めたまま）
+		if (await applyHataUpdate(isClientMigrated ? 'migrated' : 'updated', clearCache)) return;
 	}
 
-	if (isClientMigrated && $i) {
-		miLocalStorage.removeItem('neverShowDonationInfo');
-		miLocalStorage.removeItem('latestDonationInfoShownAt');
+	const celebrate = $i ? readHataUpdateCelebrate() : null;
+	if (celebrate) {
 		enqueueHataDialog(() => new Promise<void>(resolve => {
-			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkMigrated.vue')), {}, {
-				closed: () => { dispose(); resolve(); },
+			const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkUpdated.vue')), {}, {
+				closed: () => {
+					// 古い版へ戻ったときは、続けて MkMigrated を出してから目印を消す
+					if (celebrate.kind !== 'migrated') clearHataUpdateCelebrate();
+					dispose();
+					resolve();
+				},
 			});
-		}));
+		}), 30);
+		if (celebrate.kind === 'migrated') {
+			enqueueHataDialog(() => new Promise<void>(resolve => {
+				const { dispose } = popup(defineAsyncComponent(() => import('@/components/MkMigrated.vue')), {}, {
+					closed: () => { clearHataUpdateCelebrate(); dispose(); resolve(); },
+				});
+			}), 29);
+		}
 	}
 
 	// 旗鯖fork: 「今回の更新内容」。⚠️版が変わったときだけ・端末ごとに1回。
@@ -144,8 +169,12 @@ export async function mainBoot() {
 					resolve();
 				},
 			});
-		}));
+		}), 20);
 	}
+
+	// Hataskey fork(2026-11-30): ここまでに積んだ案内（とその間にほかから積まれた案内）を、優先度の順に出し始める
+	window.clearTimeout(dialogReleaseFallback);
+	releaseHataDialogs();
 
 	try {
 		if (prefer.s.enableSeasonalScreenEffect) {

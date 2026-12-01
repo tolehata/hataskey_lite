@@ -907,6 +907,8 @@ function explicitStorageDispositionsV2(): ReadonlyMap<string, ExplicitStorageKey
 		'投稿ボタンの長押しの案内（吹き出し）を見たかを保持する端末ローカルの表示状態', ['src/utility/hata-post-submit.ts']);
 	add('local', ['hataskeyUi3MobileOrder', 'hataskeyUi3MobileGuideShown:' + dynamicKey], 'deprecated',
 		'hataskey Lite で Hataskey UI S とともに撤去した端末ローカルの表示状態。型定義だけ残している', ['src/local-storage.ts']);
+	add('local', ['hataUpdateCelebrate'], 'internal',
+		'新しい版の適用（キャッシュを消して再読み込み）のあとに更新のお祝いを出すための端末ローカルの目印で、設定項目ではない', ['src/utility/hata-apply-update.ts']);
 	add('local', ['hataRightWidgetsCollapsed'], 'runtime',
 		'右ウィジェットバーの開閉操作が更新する端末ローカルの表示状態', ['src/utility/hatasaba-device-prefs.ts']);
 	add('local', ['hataNotificationView'], 'runtime',

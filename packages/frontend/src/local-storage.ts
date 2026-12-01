@@ -67,6 +67,7 @@ export type Keys = (
 	'hataGlassUiBubble' | // 旗鯖fork(ベータ): Hataskey UI 2 でノートの吹き出しデザイン(枠+＜口)を表示する端末ローカル設定
 	'hata_muted_reactions_local_migrated' | // 旗鯖fork(#31): 旧設定→端末ローカルへの移行済みフラグ
 	'hataWhatsNewShownVersion' | // 旗鯖fork: 「今回の更新内容」を出した旗鯖の版(端末ごと。版が上がると再表示)
+	'hataUpdateCelebrate' | // Hataskey fork: 新しい版を適用（キャッシュを消して再読み込み）したあとに出す更新のお祝いの目印（JSON。閉じたら消す）
 	'hata_sidebar_v7_migrated' | // 旗鯖fork: サイドバーへ「キャッシュをクリア」を追加済みか
 	'hataPostDelayEnabled' | // 旗鯖fork: 投稿前カウントダウンを使うか(端末ローカル)
 	'hataPostDelaySeconds' | // 旗鯖fork: 投稿前カウントダウンの秒数(3・5・10秒)

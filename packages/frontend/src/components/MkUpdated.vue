@@ -42,8 +42,6 @@ import MkButton from '@/components/MkButton.vue';
 import MkSparkle from '@/components/MkSparkle.vue';
 import { i18n } from '@/i18n.js';
 import { confetti } from '@/utility/confetti.js';
-import { clearCache } from '@/utility/clear-cache.js';
-import * as os from '@/os.js';
 
 const showChangelog = ref(false);
 
@@ -63,21 +61,10 @@ function whatIsNewCherryPick() {
 	window.open(`https://github.com/tolehata/hataskey_lite`, '_blank');
 }
 
-const close = async () => {
+// Hataskey fork(2026-11-30 利用者の指示): 「キャッシュをクリアしますか？」は聞かない。
+// このお祝いは、起動時にキャッシュを消して再読み込みしたあとに出る（boot/main-boot.ts・utility/hata-apply-update.ts）
+const close = () => {
 	modal.value?.close();
-	const { canceled } = await os.confirm({
-		type: 'info',
-		title: i18n.ts.cherrypickUpdatedCacheClearTitle,
-		text: i18n.ts.cherrypickUpdatedCacheClear,
-	});
-	if (canceled) {
-		await os.alert({
-			type: 'info',
-			text: i18n.ts.cherrypickUpdatedCacheClearLater,
-		});
-		return;
-	}
-	await clearCache();
 };
 
 onMounted(() => {
